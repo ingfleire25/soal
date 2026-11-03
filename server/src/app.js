@@ -16,7 +16,7 @@ if (!util.isDate) {
 }
 // Permite peticiones desde el frontend configurado para evitar error CORS con withCredentials
 server.use(cors({
-  origin: 'http://localhost:5173',
+  origin: true,
   credentials: true
 }));
 

@@ -1,4 +1,3 @@
-// ACTUALIZACION PARA MANEJAR DOS INSTANCIAS DE BASES DE DATOS POSTGRES Y ORACLE
 // FECHA DE CAMBIO: 03/03/2026
 
 require('dotenv').config();
@@ -9,7 +8,8 @@ const oracledb = require('oracledb');
 
 // --- CONFIGURACIÓN PARA MODO THICK (ORACLE) ---
 try {
-    oracledb.initOracleClient({ libDir: 'C:\\ORACLE\\instantclient_12_1' }); 
+    oracledb.initOracleClient({ libDir: '/opt/nodes_apps/oracleInstal/instantclient_11_2' }); 
+	//oracledb.initOracleClient({ libDir: 'C:\\ORACLE\\instantclient_12_1' });
     console.log("✅ Oracle Client inicializado en modo Thick");
 } catch (err) {
     console.error("❌ Error al inicializar Oracle Client:", err);

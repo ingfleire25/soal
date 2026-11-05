@@ -16,6 +16,44 @@ export const toDatetimeLocalFromISOString = (isoString) => {
   return toDatetimeLocal(date);
 };
 
+const parseDateValue = (value) => {
+  if (!value) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+export const getFechaPasadaError = (value, now = new Date()) => {
+  if (!value) return '';
+  const date = parseDateValue(value);
+  if (!date) return 'Ingrese una fecha válida.';
+
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const minimumDate = isDateOnly
+    ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    : new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        now.getHours(),
+        now.getMinutes(),
+      );
+
+  return date < minimumDate
+    ? 'La fecha no puede ser anterior a la fecha actual.'
+    : '';
+};
+
+export const getFechaFinAntesInicioError = (fechaInicio, fechaFin) => {
+  if (!fechaInicio || !fechaFin) return '';
+  const inicio = parseDateValue(fechaInicio);
+  const fin = parseDateValue(fechaFin);
+  if (!inicio || !fin || fin >= inicio) return '';
+  return 'La fecha de fin no puede ser anterior a la fecha de inicio.';
+};
+
 export const getNivelAprobacion = (fechaInicioLocal, fechaSolicitudLocal = null) => {
   if (!fechaInicioLocal) return { codigo: '', texto: '' };
   const fechaInicio = new Date(fechaInicioLocal);

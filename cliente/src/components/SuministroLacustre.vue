@@ -101,21 +101,49 @@
           </div>
           <div class="col-md-6">
             <label class="form-label">Fecha Requerida de Inicio</label>
-            <input
-              v-model="form.fechaInicio"
-              type="datetime-local"
-              class="form-control form-control-sm"
-              required
-            />
+            <div class="date-time-field-wrapper">
+              <input
+                v-model="form.fechaInicio"
+                type="datetime-local"
+                class="form-control form-control-sm"
+                :class="{ 'is-invalid': fechaInicioError }"
+                required
+                @dblclick="seleccionarFechaHora"
+              />
+              <button
+                type="button"
+                class="btn btn-sm date-time-select-button"
+                @click="seleccionarFechaHora"
+              >
+                Elegir fecha
+              </button>
+            </div>
+            <div v-if="fechaInicioError" class="invalid-feedback d-block">
+              {{ fechaInicioError }}
+            </div>
           </div>
           <div class="col-md-6">
             <label class="form-label">Fecha Requerida de Finalización</label>
-            <input
-              v-model="form.fechaFin"
-              type="datetime-local"
-              class="form-control form-control-sm"
-              required
-            />
+            <div class="date-time-field-wrapper">
+              <input
+                v-model="form.fechaFin"
+                type="datetime-local"
+                class="form-control form-control-sm"
+                :class="{ 'is-invalid': fechaFinError }"
+                required
+                @dblclick="seleccionarFechaHora"
+              />
+              <button
+                type="button"
+                class="btn btn-sm date-time-select-button"
+                @click="seleccionarFechaHora"
+              >
+                Elegir fecha
+              </button>
+            </div>
+            <div v-if="fechaFinError" class="invalid-feedback d-block">
+              {{ fechaFinError }}
+            </div>
           </div>
           <div class="col-md-6">
             <label class="form-label">Organización</label>
@@ -185,39 +213,35 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label">Persona que Envía</label>
+            <label class="form-label">Nombre de quien realiza el envío</label>
             <input
               v-model="form.personaEnvia"
               type="text"
               class="form-control form-control-sm"
-              required
             />
           </div>
           <div class="col-md-6">
-            <label class="form-label">Descripción Persona que Envía</label>
+            <label class="form-label">Cédula de quien realiza el envío</label>
             <input
               v-model="form.descripcionPersonaEnvia"
               type="text"
               class="form-control form-control-sm"
-              required
             />
           </div>
           <div class="col-md-6">
-            <label class="form-label">Persona que Recibe</label>
+            <label class="form-label">Nombre de quien recibe</label>
             <input
               v-model="form.personaRecibe"
               type="text"
               class="form-control form-control-sm"
-              required
             />
           </div>
           <div class="col-md-6">
-            <label class="form-label">Descripción Persona que Recibe</label>
+            <label class="form-label">Cédula de quien recibe</label>
             <input
               v-model="form.descripcionPersonaRecibe"
               type="text"
               class="form-control form-control-sm"
-              required
             />
           </div>
           <div class="col-md-6">
@@ -393,16 +417,25 @@
                   v-model="mat.fechaEntregaMuelle"
                   type="datetime-local"
                   class="form-control form-control-sm"
+                  :class="{
+                    'is-invalid': fechaEntregaError(mat.fechaEntregaMuelle),
+                  }"
                   required
-                  @dblclick="handleDateFieldDblClick"
+                  @dblclick="seleccionarFechaHora"
                 />
-                <!-- <button
+                <button
                   type="button"
                   class="btn btn-sm date-time-select-button"
-                  @click="confirmDateSelection($event)"
+                  @click="seleccionarFechaHora"
                 >
-                  Seleccionar
-                </button> -->
+                  Elegir fecha
+                </button>
+              </div>
+              <div
+                v-if="fechaEntregaError(mat.fechaEntregaMuelle)"
+                class="invalid-feedback d-block"
+              >
+                {{ fechaEntregaError(mat.fechaEntregaMuelle) }}
               </div>
             </div>
             <div class="col-md-11">
@@ -437,7 +470,7 @@
         <button
           type="submit"
           class="btn btn-primary"
-          :disabled="loading || loadingLocations"
+          :disabled="loading || loadingLocations || !fechasValidas"
         >
           <span
             v-if="loading"
@@ -460,12 +493,18 @@ import { getServiceTypes } from "@/services/getServiceTypes";
 import { getCompanies } from "@/services/getCompanies";
 import { getAprobadoresLabor } from "@/services/getAprobadoresLabor";
 import CentroCostoAutocomplete from "@/components/CentroCostoAutocomplete.vue";
-import { toDatetimeLocal, getNivelAprobacion } from "@/utils/dateTime";
+import {
+  toDatetimeLocal,
+  getNivelAprobacion,
+  getFechaPasadaError,
+  getFechaFinAntesInicioError,
+} from "@/utils/dateTime";
 import { obtenerIndicadorCorreo } from "@/utils/correo";
 import {
   notifyError,
   showSolicitudSummary,
 } from "@/utils/alertService";
+import { openDateTimePicker } from "@/utils/dateTimePicker";
 
 export default {
   name: "SuministroLacustre",
@@ -524,7 +563,17 @@ export default {
       mostrarDropdownOrigen: false,
       mostrarDropdownDestino: false,
       mostrarDropdownEmpresa: false,
+      fechaValidacionActual: new Date(),
+      fechaValidacionTimer: null,
     };
+  },
+  created() {
+    this.fechaValidacionTimer = setInterval(() => {
+      this.fechaValidacionActual = new Date();
+    }, 30000);
+  },
+  beforeUnmount() {
+    clearInterval(this.fechaValidacionTimer);
   },
   mounted() {
     if (this.$route.query.subtipo) {
@@ -535,8 +584,11 @@ export default {
     const authStore = usarEstadoAutenticacion();
     const user = authStore.user?.value;
     if (user) {
-      this.form.solicitante = `${user.nombres} ${user.apellidos}`;
-      this.form.cedulaSolicitante = user.cedula;
+      this.form.solicitante =
+        `${user.nombres || user.username || ""} ${user.apellidos || ""}`.trim();
+      this.form.cedulaSolicitante = user.cedula || "";
+      this.form.personaEnvia = this.form.solicitante;
+      this.form.descripcionPersonaEnvia = this.form.cedulaSolicitante;
       this.form.correo = obtenerIndicadorCorreo(user.correo || user.email || user.username);
       this.form.telefono = user.telefono || user.extension || "";
       this.form.gerencia = user.gerencia || "";
@@ -585,6 +637,31 @@ export default {
     },
     nivelAprobacionInfo() {
       return getNivelAprobacion(this.form.fechaInicio, this.form.fecha);
+    },
+    fechaInicioError() {
+      return getFechaPasadaError(
+        this.form.fechaInicio,
+        this.fechaValidacionActual,
+      );
+    },
+    fechaFinError() {
+      return (
+        getFechaPasadaError(this.form.fechaFin, this.fechaValidacionActual) ||
+        getFechaFinAntesInicioError(this.form.fechaInicio, this.form.fechaFin)
+      );
+    },
+    fechasValidas() {
+      return (
+        !this.fechaInicioError &&
+        !this.fechaFinError &&
+        this.form.materiales.every(
+          (material) =>
+            !getFechaPasadaError(
+              material.fechaEntregaMuelle,
+              this.fechaValidacionActual,
+            ),
+        )
+      );
     },
     nivelAprobacionTexto() {
       return this.nivelAprobacionInfo.texto;
@@ -699,32 +776,12 @@ export default {
       material.searchQuery = `${item.itemnum} - ${item.description}`;
       material.searchResults = [];
     },
-    handleDateFieldDblClick(event) {
-      const input = event.target;
-      if (input && typeof input.select === "function") {
-        input.select();
-      }
-      setTimeout(() => {
-        if (input && typeof input.blur === "function") {
-          input.blur();
-        }
-      }, 0);
-    },
-    confirmDateSelection(event) {
+    seleccionarFechaHora(event) {
       const wrapper = event.currentTarget.closest(".date-time-field-wrapper");
       const input = wrapper
         ? wrapper.querySelector('input[type="datetime-local"]')
         : null;
-      if (input) {
-        if (typeof input.select === "function") {
-          input.select();
-        }
-        setTimeout(() => {
-          if (typeof input.blur === "function") {
-            input.blur();
-          }
-        }, 0);
-      }
+      return openDateTimePicker(input);
     },
     addMaterial() {
       this.form.materiales.push({
@@ -751,7 +808,15 @@ export default {
         mat.descripcion = selected.descripcion;
       }
     },
+    fechaEntregaError(fecha) {
+      return getFechaPasadaError(fecha, this.fechaValidacionActual);
+    },
+    validarFechas() {
+      this.fechaValidacionActual = new Date();
+      return this.fechasValidas;
+    },
     async enviar() {
+      if (!this.validarFechas()) return;
       if (this.form.materiales.length === 0) {
         notifyError("Debe agregar al menos un material");
         return;
@@ -841,8 +906,8 @@ export default {
         organizacion: "",
         codigoOrganizacion: "",
         tipoServicio: "",
-        personaEnvia: "",
-        descripcionPersonaEnvia: "",
+        personaEnvia: currentSolicitante,
+        descripcionPersonaEnvia: currentCedula,
         personaRecibe: "",
         descripcionPersonaRecibe: "",
         aprobador: "",

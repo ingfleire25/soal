@@ -105,16 +105,20 @@
                 v-model="form.fechaInicio"
                 type="datetime-local"
                 class="form-control form-control-sm"
+                :class="{ 'is-invalid': fechaInicioError }"
                 required
-                @dblclick="handleDateFieldDblClick"
+                @dblclick="seleccionarFechaHora"
               />
               <button
                 type="button"
                 class="btn btn-sm date-time-select-button"
-                @click="confirmDateSelection($event)"
+                @click="seleccionarFechaHora"
               >
-                Seleccionar
+                Elegir fecha
               </button>
+            </div>
+            <div v-if="fechaInicioError" class="invalid-feedback d-block">
+              {{ fechaInicioError }}
             </div>
           </div>
 
@@ -349,7 +353,7 @@
         <button
           type="submit"
           class="btn btn-primary"
-          :disabled="loading || loadingLocations"
+          :disabled="loading || loadingLocations || !fechasValidas"
         >
           <span
             v-if="loading"
@@ -371,12 +375,17 @@ import { getCompanies } from "@/services/getCompanies";
 import { getAprobadoresLabor } from "@/services/getAprobadoresLabor";
 import { getEquipment } from "@/services/getEquipment";
 import CentroCostoAutocomplete from "@/components/CentroCostoAutocomplete.vue";
-import { toDatetimeLocal, getNivelAprobacion } from "@/utils/dateTime";
+import {
+  toDatetimeLocal,
+  getNivelAprobacion,
+  getFechaPasadaError,
+} from "@/utils/dateTime";
 import { obtenerIndicadorCorreo } from "@/utils/correo";
 import {
   notifyError,
   showSolicitudSummary,
 } from '@/utils/alertService';
+import { openDateTimePicker } from "@/utils/dateTimePicker";
 
 export default {
   name: "MovimientoUnidadesMayores",
@@ -424,7 +433,17 @@ export default {
       searchingEquipment: false,
       equipmentSearchTimer: null,
       mostrarDropdownEquipos: false,
+      fechaValidacionActual: new Date(),
+      fechaValidacionTimer: null,
     };
+  },
+  created() {
+    this.fechaValidacionTimer = setInterval(() => {
+      this.fechaValidacionActual = new Date();
+    }, 30000);
+  },
+  beforeUnmount() {
+    clearInterval(this.fechaValidacionTimer);
   },
   mounted() {
     if (this.$route.query.subtipo) {
@@ -487,6 +506,15 @@ export default {
     },
     nivelAprobacionInfo() {
       return getNivelAprobacion(this.form.fechaInicio, this.form.fecha);
+    },
+    fechaInicioError() {
+      return getFechaPasadaError(
+        this.form.fechaInicio,
+        this.fechaValidacionActual,
+      );
+    },
+    fechasValidas() {
+      return !this.fechaInicioError;
     },
     nivelAprobacionTexto() {
       return this.nivelAprobacionInfo.texto;
@@ -615,32 +643,12 @@ export default {
       // Asignamos el código de ubicación al campo de búsqueda
       this.searchOrigen = loc.LOCATION;
     },
-    handleDateFieldDblClick(event) {
-      const input = event.target;
-      if (input && typeof input.select === "function") {
-        input.select();
-      }
-      setTimeout(() => {
-        if (input && typeof input.blur === "function") {
-          input.blur();
-        }
-      }, 0);
-    },
-    confirmDateSelection(event) {
+    seleccionarFechaHora(event) {
       const wrapper = event.currentTarget.closest(".date-time-field-wrapper");
       const input = wrapper
         ? wrapper.querySelector('input[type="datetime-local"]')
         : null;
-      if (input) {
-        if (typeof input.select === "function") {
-          input.select();
-        }
-        setTimeout(() => {
-          if (typeof input.blur === "function") {
-            input.blur();
-          }
-        }, 0);
-      }
+      return openDateTimePicker(input);
     },
     seleccionarDestino(loc) {
       this.form.destino = loc.LOCATION;
@@ -648,7 +656,12 @@ export default {
       // Asignamos el código de ubicación al campo de búsqueda
       this.searchDestino = loc.LOCATION;
     },
+    validarFechas() {
+      this.fechaValidacionActual = new Date();
+      return this.fechasValidas;
+    },
     async enviar() {
+      if (!this.validarFechas()) return;
       if (!this.form.codigoOrganizacion.trim()) {
         notifyError("Debe seleccionar una organización");
         return;

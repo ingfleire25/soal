@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed, watch } from "vue";
+import { ref, onMounted, onUnmounted, computed, watch } from "vue";
 import { useRoute } from "vue-router";
 import { usarEstadoAutenticacion } from "@/stores/auth";
 import { getSolicitudes } from "@/services/getSolicitudes";
@@ -21,7 +21,10 @@ import {
 import {
   toDatetimeLocalFromISOString,
   getNivelAprobacion,
+  getFechaPasadaError,
+  getFechaFinAntesInicioError,
 } from "@/utils/dateTime";
+import { openDateTimePicker } from "@/utils/dateTimePicker";
 
 const route = useRoute();
 const auth = usarEstadoAutenticacion();
@@ -43,6 +46,10 @@ const serviceTypesMUM = ref([]);
 const serviceTypesSL = ref([]);
 const modserv = ref([]);
 const editForm = ref({});
+const fechaValidacionActual = ref(new Date());
+const fechaValidacionTimer = setInterval(() => {
+  fechaValidacionActual.value = new Date();
+}, 30000);
 const aprobadoresDisponibles = ref([]);
 const loadingAprobadores = ref(false);
 const selectedTipo = ref("");
@@ -122,6 +129,30 @@ const nivelAprobacionInfo = computed(() =>
 );
 const nivelAprobacionTexto = computed(
   () => nivelAprobacionInfo.value?.texto || "",
+);
+const fechaInicioError = computed(() =>
+  getFechaPasadaError(
+    editForm.value.fechaInicio,
+    fechaValidacionActual.value,
+  ),
+);
+const fechaFinError = computed(
+  () =>
+    getFechaPasadaError(editForm.value.fechaFin, fechaValidacionActual.value) ||
+    getFechaFinAntesInicioError(
+      editForm.value.fechaInicio,
+      editForm.value.fechaFin,
+    ),
+);
+const fechaEntregaMaterialError = (fecha) =>
+  getFechaPasadaError(fecha, fechaValidacionActual.value);
+const fechasEditablesValidas = computed(
+  () =>
+    !fechaInicioError.value &&
+    !fechaFinError.value &&
+    (editForm.value.materiales || []).every(
+      (material) => !fechaEntregaMaterialError(material.fechaEntregaMuelle),
+    ),
 );
 
 const watchFechaInicio = watch(
@@ -515,6 +546,9 @@ const actualizarDia = (campo, valor) => {
 };
 
 const guardarEdicion = async () => {
+  fechaValidacionActual.value = new Date();
+  if (!fechasEditablesValidas.value) return;
+
   try {
     const payload = {
       descripcion: editForm.value.descripcion,
@@ -583,39 +617,22 @@ onMounted(() => {
   cargarModserv();
 });
 
+onUnmounted(() => {
+  clearInterval(fechaValidacionTimer);
+});
+
 const limpiarFiltros = () => {
   searchQuery.value = "";
   selectedTipo.value = "";
   selectedEstado.value = "";
 };
 
-const handleDateFieldDblClick = (event) => {
-  const input = event.target;
-  if (input && typeof input.select === "function") {
-    input.select();
-  }
-  setTimeout(() => {
-    if (input && typeof input.blur === "function") {
-      input.blur();
-    }
-  }, 0);
-};
-
-const confirmDateSelection = (event) => {
+const seleccionarFechaHora = (event) => {
   const wrapper = event.currentTarget.closest(".date-time-field-wrapper");
   const input = wrapper
     ? wrapper.querySelector('input[type="datetime-local"]')
     : null;
-  if (input) {
-    if (typeof input.select === "function") {
-      input.select();
-    }
-    setTimeout(() => {
-      if (typeof input.blur === "function") {
-        input.blur();
-      }
-    }, 0);
-  }
+  return openDateTimePicker(input);
 };
 </script>
 
@@ -966,16 +983,20 @@ const confirmDateSelection = (event) => {
                   <input
                     type="datetime-local"
                     class="form-control"
+                    :class="{ 'is-invalid': fechaInicioError }"
                     v-model="editForm.fechaInicio"
-                    @dblclick="handleDateFieldDblClick"
+                    @dblclick="seleccionarFechaHora"
                   />
                   <button
                     type="button"
                     class="btn btn-sm date-time-select-button"
-                    @click="confirmDateSelection($event)"
+                    @click="seleccionarFechaHora"
                   >
-                    Seleccionar
+                    Elegir fecha
                   </button>
+                </div>
+                <div v-if="fechaInicioError" class="invalid-feedback d-block">
+                  {{ fechaInicioError }}
                 </div>
               </div>
 
@@ -985,16 +1006,20 @@ const confirmDateSelection = (event) => {
                   <input
                     type="datetime-local"
                     class="form-control"
+                    :class="{ 'is-invalid': fechaFinError }"
                     v-model="editForm.fechaFin"
-                    @dblclick="handleDateFieldDblClick"
+                    @dblclick="seleccionarFechaHora"
                   />
                   <button
                     type="button"
                     class="btn btn-sm date-time-select-button"
-                    @click="confirmDateSelection($event)"
+                    @click="seleccionarFechaHora"
                   >
-                    Seleccionar
+                    Elegir fecha
                   </button>
+                </div>
+                <div v-if="fechaFinError" class="invalid-feedback d-block">
+                  {{ fechaFinError }}
                 </div>
               </div>
 
@@ -1175,12 +1200,14 @@ const confirmDateSelection = (event) => {
 
               <template v-if="editForm.tipoSolicitud === 'Suministro Lacustre'">
                 <div class="col-md-6">
-                  <label class="form-label">Persona que Envía</label>
+                  <label class="form-label"
+                    >Nombre de quien realiza el envío</label
+                  >
                   <input class="form-control" v-model="editForm.personaEnvia" />
                 </div>
                 <div class="col-md-6">
                   <label class="form-label"
-                    >Descripción Persona que Envía</label
+                    >Cédula de quien realiza el envío</label
                   >
                   <input
                     class="form-control"
@@ -1188,16 +1215,14 @@ const confirmDateSelection = (event) => {
                   />
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label">Persona que Recibe</label>
+                  <label class="form-label">Nombre de quien recibe</label>
                   <input
                     class="form-control"
                     v-model="editForm.personaRecibe"
                   />
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label"
-                    >Descripción Persona que Recibe</label
-                  >
+                  <label class="form-label">Cédula de quien recibe</label>
                   <input
                     class="form-control"
                     v-model="editForm.descripcionPersonaRecibe"
@@ -1265,7 +1290,20 @@ const confirmDateSelection = (event) => {
                             type="date"
                             class="form-control"
                             v-model="mat.fechaEntregaMuelle"
+                            :class="{
+                              'is-invalid': fechaEntregaMaterialError(
+                                mat.fechaEntregaMuelle,
+                              ),
+                            }"
                           />
+                          <div
+                            v-if="
+                              fechaEntregaMaterialError(mat.fechaEntregaMuelle)
+                            "
+                            class="invalid-feedback d-block"
+                          >
+                            {{ fechaEntregaMaterialError(mat.fechaEntregaMuelle) }}
+                          </div>
                         </div>
                         <div class="col-md-12">
                           <label class="form-label">Observación</label>
@@ -1390,6 +1428,7 @@ const confirmDateSelection = (event) => {
             <button
               type="button"
               class="btn btn-success"
+              :disabled="!fechasEditablesValidas"
               @click="guardarEdicion"
             >
               Guardar

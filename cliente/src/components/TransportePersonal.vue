@@ -127,16 +127,20 @@
                 v-model="form.fechaInicio"
                 type="datetime-local"
                 class="form-control form-control-sm"
+                :class="{ 'is-invalid': fechaInicioError }"
                 required
-                @dblclick="handleDateFieldDblClick"
+                @dblclick="seleccionarFechaHora"
               />
               <button
                 type="button"
                 class="btn btn-sm date-time-select-button"
-                @click="confirmDateSelection($event)"
+                @click="seleccionarFechaHora"
               >
-                Seleccionar
+                Elegir fecha
               </button>
+            </div>
+            <div v-if="fechaInicioError" class="invalid-feedback d-block">
+              {{ fechaInicioError }}
             </div>
           </div>
           <div class="col-md-6">
@@ -148,16 +152,20 @@
                 v-model="form.fechaFin"
                 type="datetime-local"
                 class="form-control form-control-sm"
+                :class="{ 'is-invalid': fechaFinError }"
                 required
-                @dblclick="handleDateFieldDblClick"
+                @dblclick="seleccionarFechaHora"
               />
               <button
                 type="button"
                 class="btn btn-sm date-time-select-button"
-                @click="confirmDateSelection($event)"
+                @click="seleccionarFechaHora"
               >
-                Seleccionar
+                Elegir fecha
               </button>
+            </div>
+            <div v-if="fechaFinError" class="invalid-feedback d-block">
+              {{ fechaFinError }}
             </div>
           </div>
 
@@ -351,7 +359,11 @@
       </fieldset>
 
       <div class="d-flex justify-content-end">
-        <button type="submit" class="btn btn-primary px-5" :disabled="loading">
+        <button
+          type="submit"
+          class="btn btn-primary px-5"
+          :disabled="loading || !fechasValidas"
+        >
           <span
             v-if="loading"
             class="spinner-border spinner-border-sm me-2"
@@ -372,12 +384,18 @@ import { getCompanies } from "@/services/getCompanies";
 import { getModserv } from "@/services/getModserv";
 import { getAprobadoresLabor } from "@/services/getAprobadoresLabor";
 import CentroCostoAutocomplete from "@/components/CentroCostoAutocomplete.vue";
-import { getNivelAprobacion, toDatetimeLocal } from "@/utils/dateTime";
+import {
+  getNivelAprobacion,
+  toDatetimeLocal,
+  getFechaPasadaError,
+  getFechaFinAntesInicioError,
+} from "@/utils/dateTime";
 import { obtenerIndicadorCorreo } from "@/utils/correo";
 import {
   notifyError,
   showSolicitudSummary,
 } from "@/utils/alertService";
+import { openDateTimePicker } from "@/utils/dateTimePicker";
 
 export default {
   name: "TransportePersonal",
@@ -451,7 +469,17 @@ export default {
       mostrarDropdownOrigen: false,
       mostrarDropdownDestino: false,
       mostrarDropdownEmpresa: false,
+      fechaValidacionActual: new Date(),
+      fechaValidacionTimer: null,
     };
+  },
+  created() {
+    this.fechaValidacionTimer = setInterval(() => {
+      this.fechaValidacionActual = new Date();
+    }, 30000);
+  },
+  beforeUnmount() {
+    clearInterval(this.fechaValidacionTimer);
   },
   computed: {
     titulo() {
@@ -494,6 +522,21 @@ export default {
     },
     nivelAprobacionInfo() {
       return getNivelAprobacion(this.form.fechaInicio, this.form.fecha);
+    },
+    fechaInicioError() {
+      return getFechaPasadaError(
+        this.form.fechaInicio,
+        this.fechaValidacionActual,
+      );
+    },
+    fechaFinError() {
+      return (
+        getFechaPasadaError(this.form.fechaFin, this.fechaValidacionActual) ||
+        getFechaFinAntesInicioError(this.form.fechaInicio, this.form.fechaFin)
+      );
+    },
+    fechasValidas() {
+      return !this.fechaInicioError && !this.fechaFinError;
     },
     nivelAprobacionTexto() {
       return this.nivelAprobacionInfo.texto;
@@ -599,36 +642,20 @@ export default {
       this.form[model] = letra;
     },
 
-    handleDateFieldDblClick(event) {
-      const input = event.target;
-      if (input && typeof input.select === "function") {
-        input.select();
-      }
-      setTimeout(() => {
-        if (input && typeof input.blur === "function") {
-          input.blur();
-        }
-      }, 0);
-    },
-
-    confirmDateSelection(event) {
+    seleccionarFechaHora(event) {
       const wrapper = event.currentTarget.closest(".date-time-field-wrapper");
       const input = wrapper
         ? wrapper.querySelector('input[type="datetime-local"]')
         : null;
-      if (input) {
-        if (typeof input.select === "function") {
-          input.select();
-        }
-        setTimeout(() => {
-          if (typeof input.blur === "function") {
-            input.blur();
-          }
-        }, 0);
-      }
+      return openDateTimePicker(input);
     },
 
+    validarFechas() {
+      this.fechaValidacionActual = new Date();
+      return this.fechasValidas;
+    },
     async enviar() {
+      if (!this.validarFechas()) return;
       if (!this.form.codigoOrganizacion.trim()) {
         notifyError("Debe seleccionar una organización");
         return;

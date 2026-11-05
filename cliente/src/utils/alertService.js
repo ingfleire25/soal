@@ -131,6 +131,41 @@ export const showEvaluacionSummary = ({ evaluacion = {}, preguntas = [], valorac
   });
 };
 
+/** Modal de confirmación con los datos del usuario guardado, sin revelar su contraseña. */
+export const showUsuarioSummary = ({ usuario = {}, title }) => {
+  const rows = [
+    ["Usuario", usuario.username],
+    ["Correo", usuario.correo],
+    ["Nombres", usuario.nombres],
+    ["Apellidos", usuario.apellidos],
+    ["Cédula", usuario.cedula],
+    ["Rol", usuario.rol],
+    ["Nivel de aprobación", usuario.rol === "Aprobador" ? usuario.nivelAprobacion : "—"],
+    ["Teléfono", usuario.telefono],
+    ["Gerencia", usuario.gerencia],
+    ["Departamento", usuario.departamento],
+    [
+      "Contraseña",
+      usuario.password ? "Definida (no se muestra)" : "Sin cambios",
+    ],
+  ];
+
+  const details = rows
+    .map(
+      ([label, value]) =>
+        `<div class="d-flex justify-content-between gap-3 py-2 border-bottom"><strong>${escapeHtml(label)}</strong><span class="text-end text-break">${escapeHtml(value)}</span></div>`,
+    )
+    .join("");
+
+  return Swal.fire({
+    icon: "success",
+    title,
+    html: `<div class="text-start">${details}</div>`,
+    confirmButtonText: "Cerrar",
+    customClass: { popup: "swal2-borderless" },
+  });
+};
+
 export const notifyWarning = (message) => {
   return Swal.fire({
     ...toastDefaults,

@@ -1,6 +1,6 @@
 <template>
   <div class="administracion-container">
-    <h1>Administración de Usuarios (Administrador)</h1>
+    <h1>Administración de Usuarios</h1>
 
     <div class="row mb-3">
       <div class="col-9">
@@ -14,119 +14,7 @@
 
     <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
-    <section class="card card-body mb-4">
-      <h2>Listado de personal por gerencia</h2>
-      <div class="row g-3 align-items-end">
-        <div class="col-md-5">
-          <label for="report-gerencia" class="form-label">Gerencia</label>
-          <select
-            id="report-gerencia"
-            v-model="reportGerencia"
-            class="form-select"
-            :disabled="loadingCompanies || companies.length === 0"
-          >
-            <option value="">Seleccione una gerencia</option>
-            <option
-              v-for="company in companies"
-              :key="company.company || company.name"
-              :value="company.name"
-            >
-              {{ company.name }} ({{ company.company }})
-            </option>
-          </select>
-        </div>
-        <div class="col-md-4">
-          <label for="report-rol" class="form-label">Personal a mostrar</label>
-          <select id="report-rol" v-model="reportRol" class="form-select">
-            <option value="Solicitante">Solicitantes</option>
-            <option value="Aprobador">Aprobadores</option>
-            <option value="Ambos">Ambos</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <button
-            type="button"
-            class="btn btn-primary w-100"
-            :disabled="!reportGerencia || loadingReport"
-            @click="buscarPersonalPorGerencia"
-          >
-            <span
-              v-if="loadingReport"
-              class="spinner-border spinner-border-sm me-2"
-              aria-hidden="true"
-            ></span>
-            Consultar personal
-          </button>
-        </div>
-      </div>
-
-      <div v-if="reportError" class="alert alert-danger mt-3 mb-0">
-        {{ reportError }}
-      </div>
-
-      <div v-if="reportLoaded" class="mt-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <h3 class="h5 mb-0">
-            {{ reportGerencia }} — {{ etiquetaRolReporte }}
-            <span class="text-muted">({{ personalReporte.length }})</span>
-          </h3>
-          <div class="d-flex gap-2">
-            <button
-              type="button"
-              class="btn btn-outline-danger"
-              :disabled="personalReporte.length === 0"
-              @click="exportarPersonalPdf"
-            >
-              Exportar PDF
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline-success"
-              :disabled="personalReporte.length === 0"
-              @click="exportarPersonalExcel"
-            >
-              Exportar Excel
-            </button>
-          </div>
-        </div>
-
-        <div v-if="personalReporte.length" class="table-responsive">
-          <table class="table table-bordered table-hover">
-            <thead>
-              <tr>
-                <th>Usuario</th>
-                <th>Nombres</th>
-                <th>Apellidos</th>
-                <th>Cédula</th>
-                <th>Correo</th>
-                <th>Teléfono</th>
-                <th>Departamento</th>
-                <th>Rol</th>
-                <th>Nivel de aprobación</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="person in personalReporte" :key="person.id">
-                <td>{{ person.username }}</td>
-                <td>{{ person.nombres }}</td>
-                <td>{{ person.apellidos }}</td>
-                <td>{{ person.cedula }}</td>
-                <td>{{ person.correo || '-' }}</td>
-                <td>{{ person.telefono || '-' }}</td>
-                <td>{{ person.departamento || '-' }}</td>
-                <td>{{ person.rol }}</td>
-                <td>{{ person.nivelAprobacion || '-' }}</td>
-                <td>{{ person.activo ? 'Activo' : 'Inactivo' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-else class="text-muted mb-0">
-          No se encontró personal para la gerencia y el tipo seleccionados.
-        </p>
-      </div>
-    </section>
+    
 
     <table v-if="usuarios.length" class="table table-bordered table-hover">
       <thead>
@@ -289,6 +177,119 @@
         </div>
       </div>
     </div>
+    <section class="card card-body border-0 mb-4 w-100">
+      <h2>Listado de personal por gerencia</h2>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+          <label for="report-gerencia" class="form-label">Gerencia</label>
+          <select
+            id="report-gerencia"
+            v-model="reportGerencia"
+            class="form-select"
+            :disabled="loadingCompanies || companies.length === 0"
+          >
+            <option value="">Seleccione una gerencia</option>
+            <option
+              v-for="company in companies"
+              :key="company.company || company.name"
+              :value="company.name"
+            >
+              {{ company.name }} ({{ company.company }})
+            </option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label for="report-rol" class="form-label">Personal a mostrar</label>
+          <select id="report-rol" v-model="reportRol" class="form-select">
+            <option value="Solicitante">Solicitantes</option>
+            <option value="Aprobador">Aprobadores</option>
+            <option value="Ambos">Ambos</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <button
+            type="button"
+            class="btn btn-primary w-100"
+            :disabled="!reportGerencia || loadingReport"
+            @click="buscarPersonalPorGerencia"
+          >
+            <span
+              v-if="loadingReport"
+              class="spinner-border spinner-border-sm me-2"
+              aria-hidden="true"
+            ></span>
+            Consultar personal
+          </button>
+        </div>
+      </div>
+
+      <div v-if="reportError" class="alert alert-danger mt-3 mb-0">
+        {{ reportError }}
+      </div>
+
+      <div v-if="reportLoaded" class="mt-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h3 class="h5 mb-0">
+            {{ reportGerencia }} — {{ etiquetaRolReporte }}
+            <span class="text-muted">({{ personalReporte.length }})</span>
+          </h3>
+          <div class="d-flex gap-2">
+            <button
+              type="button"
+              class="btn btn-outline-danger"
+              :disabled="personalReporte.length === 0"
+              @click="exportarPersonalPdf"
+            >
+              Exportar PDF
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline-success"
+              :disabled="personalReporte.length === 0"
+              @click="exportarPersonalExcel"
+            >
+              Exportar Excel
+            </button>
+          </div>
+        </div>
+
+        <div v-if="personalReporte.length" class="table-responsive">
+          <table class="table table-bordered table-hover">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Nombres</th>
+                <th>Apellidos</th>
+                <th>Cédula</th>
+                <th>Correo</th>
+                <th>Teléfono</th>
+                <th>Departamento</th>
+                <th>Rol</th>
+                <th>Nivel de aprobación</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="person in personalReporte" :key="person.id">
+                <td>{{ person.username }}</td>
+                <td>{{ person.nombres }}</td>
+                <td>{{ person.apellidos }}</td>
+                <td>{{ person.cedula }}</td>
+                <td>{{ person.correo || '-' }}</td>
+                <td>{{ person.telefono || '-' }}</td>
+                <td>{{ person.departamento || '-' }}</td>
+                <td>{{ person.rol }}</td>
+                <td>{{ person.nivelAprobacion || '-' }}</td>
+                <td>{{ person.activo ? 'Activo' : 'Inactivo' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-else class="text-muted mb-0">
+          No se encontró personal para la gerencia y el tipo seleccionados.
+        </p>
+      </div>
+    </section>
   </div>
 </template>
 

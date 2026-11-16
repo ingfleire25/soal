@@ -8,8 +8,9 @@ const oracledb = require('oracledb');
 
 // --- CONFIGURACIÓN PARA MODO THICK (ORACLE) ---
 try {
-    oracledb.initOracleClient({ libDir: '/opt/nodes_apps/oracleInstal/instantclient_11_2' }); 
-	//oracledb.initOracleClient({ libDir: 'C:\\ORACLE\\instantclient_12_1' });
+    // oracledb.initOracleClient({ libDir: '/opt/nodes_apps/oracleInstal/instantclient_11_2' }); 
+	// oracledb.initOracleClient({ libDir: 'C:\\oracle22\\cliente 11\\instantclient_11_1' });
+	oracledb.initOracleClient({ libDir: 'C:\\oracle33\\Oracle\\instantclient_12_1' });
     console.log("✅ Oracle Client inicializado en modo Thick");
 } catch (err) {
     console.error("❌ Error al inicializar Oracle Client:", err);

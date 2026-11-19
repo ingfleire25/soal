@@ -1,5 +1,6 @@
 const { J001T_USUARIO } = require('../db');
 const { completarCorreo } = require('../utils/correo');
+const { guardarAprobadorEnLabor } = require('../services/oracle/laborApproverService');
 
 exports.search = async (req, res) => {
   try {
@@ -69,6 +70,31 @@ exports.create = async (req, res) => {
       rol,
       nivelAprobacion: rol === 'Aprobador' ? nivelAprobacion : null
     });
+
+    if (rol === 'Aprobador') {
+      try {
+        await guardarAprobadorEnLabor(newUser);
+      } catch (error) {
+        console.error('Error registrando aprobador en Oracle', error);
+        try {
+          await newUser.destroy();
+        } catch (rollbackError) {
+          console.error('Error revirtiendo usuario tras fallo de Oracle', rollbackError);
+          return res.status(500).json({
+            statusCode: 500,
+            statusText: 'Falló Oracle y no se pudo revertir el usuario creado',
+            error: rollbackError.message
+          });
+        }
+
+        return res.status(500).json({
+          statusCode: 500,
+          statusText: 'No se pudo registrar el aprobador en Oracle; se revirtió la creación del usuario',
+          error: error.message
+        });
+      }
+    }
+
     res.status(201).json({ statusCode: 201, statusText: 'Usuario creado', result: newUser });
   } catch (error) {
     console.error('Error crear usuario', error);

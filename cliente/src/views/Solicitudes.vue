@@ -438,13 +438,46 @@ const removeMaterial = (index) => {
 const editingId = ref(null);
 const modalRef = ref(null);
 const modalInstance = ref(null);
+const solicitudDetalle = ref(null);
+const detalleModalRef = ref(null);
+const detalleModalInstance = ref(null);
 
-const puedeEditar = (s) => {
-  return (
-    !esAdministrador.value &&
-    s.solicitante === userFullName.value &&
-    s.estado === "pendiente"
-  );
+const camposDetalle = computed(() =>
+  solicitudDetalle.value ? Object.entries(solicitudDetalle.value) : [],
+);
+
+const esCreador = (s) => s.solicitante === userFullName.value;
+
+const puedeEditar = (s) =>
+  !esAdministrador.value && esCreador(s) && s.estado === "pendiente";
+
+const puedeVerDetalle = (s) =>
+  s.estado === "aprobada" || esCreador(s) || esAprobador.value;
+
+const abrirDetalle = (s) => {
+  if (!puedeVerDetalle(s)) return;
+
+  solicitudDetalle.value = s;
+  if (!detalleModalInstance.value) {
+    detalleModalInstance.value = new bootstrap.Modal(detalleModalRef.value);
+    detalleModalRef.value.addEventListener("hidden.bs.modal", () => {
+      solicitudDetalle.value = null;
+    });
+  }
+  detalleModalInstance.value.show();
+};
+
+const etiquetaDetalle = (campo) => {
+  const etiqueta = campo
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]/g, " ");
+  return etiqueta.charAt(0).toUpperCase() + etiqueta.slice(1);
+};
+
+const valorDetalle = (valor) => {
+  if (valor === null || valor === undefined || valor === "") return "-";
+  if (typeof valor === "object") return JSON.stringify(valor, null, 2);
+  return String(valor);
 };
 
 const puedeAprobar = (s) => {
@@ -736,7 +769,21 @@ const seleccionarFechaHora = (event) => {
         </thead>
         <tbody>
           <tr v-for="s in listaPaginada" :key="s.id">
-            <td>{{ s.id }}</td>
+            <td>
+              <button
+                type="button"
+                class="btn btn-link p-0 solicitud-id"
+                :disabled="!puedeVerDetalle(s)"
+                :title="
+                  puedeVerDetalle(s)
+                    ? 'Ver detalle de la solicitud'
+                    : 'Solo el creador, el aprobador o el administrador pueden ver solicitudes no aprobadas'
+                "
+                @click="abrirDetalle(s)"
+              >
+                {{ s.id }}
+              </button>
+            </td>
             <td>{{ s.descripcion || "-" }}</td>
             <td>{{ s.aprobador || "-" }}</td>
             <td>{{ s.solicitante }}</td>
@@ -1437,6 +1484,53 @@ const seleccionarFechaHora = (event) => {
         </div>
       </div>
     </div>
+
+    <div
+      ref="detalleModalRef"
+      class="modal fade"
+      tabindex="-1"
+      aria-labelledby="detalleModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 id="detalleModalLabel" class="modal-title">
+              Detalle de solicitud {{ solicitudDetalle?.id }}
+            </h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Cerrar"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <dl v-if="solicitudDetalle" class="row mb-0">
+              <template
+                v-for="[campo, valor] in camposDetalle"
+                :key="campo"
+              >
+                <dt class="col-sm-4">{{ etiquetaDetalle(campo) }}</dt>
+                <dd class="col-sm-8">
+                  <pre v-if="typeof valor === 'object' && valor !== null" class="detalle-valor">{{ valorDetalle(valor) }}</pre>
+                  <span v-else>{{ valorDetalle(valor) }}</span>
+                </dd>
+              </template>
+            </dl>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1451,6 +1545,17 @@ const seleccionarFechaHora = (event) => {
 }
 .error {
   color: red;
+}
+
+.solicitud-id {
+  vertical-align: baseline;
+}
+
+.detalle-valor {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
 }
 
 /* Estilos para quitar el fondo de los botones */

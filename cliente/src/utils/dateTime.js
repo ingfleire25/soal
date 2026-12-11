@@ -66,7 +66,7 @@ export const getNivelAprobacion = (fechaInicioLocal, fechaSolicitudLocal = null)
   if (diffHours <= 24) codigo = '1';
   else if (diffHours <= 360) codigo = '2';
   const nombres = {
-    '1': 'Emergente',
+    '1': 'EMERGENCIA',
     '2': 'Urgente',
     '3': 'Normal'
   };

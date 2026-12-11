@@ -1,9 +1,8 @@
 const crypto = require("crypto");
-// Validación LDAP temporalmente desactivada: conservar para reactivarla cuando vuelva el túnel.
-// const { InvalidCredentialsError } = require('ldapts');
+const { InvalidCredentialsError } = require("ldapts");
 const { Op, QueryTypes } = require("sequelize");
 const { J001T_USUARIO, C005T_USUARIO_SESION, conn } = require("../db");
-// const { validarCredencialesLdap } = require('./ldapPrueba');
+const { validarCredencialesLdap } = require("./ldapPrueba");
 const exigirSesion = require("../middleware/requireSession");
 const MAX_INTENTOS_FALLIDOS = 3;
 
@@ -144,7 +143,10 @@ async function crearSesion(userId, req) {
 }
 
 exports.iniciarSesion = async (req, res) => {
-  const { username, password } = req.body;
+  const username =
+    typeof req.body?.username === "string" ? req.body.username.trim() : "";
+  const password =
+    typeof req.body?.password === "string" ? req.body.password : "";
 
   if (!username || !password) {
     return res
@@ -153,8 +155,11 @@ exports.iniciarSesion = async (req, res) => {
   }
 
   try {
-    // Postgres determina si el usuario existe, está habilitado y valida la contraseña local.
-    const user = await J001T_USUARIO.findOne({ where: { username } });
+    // Postgres determina si la cuenta existe, está habilitada y qué permisos tiene.
+    const user = await J001T_USUARIO.findOne({
+      where: { username },
+      attributes: { exclude: ["password"] },
+    });
     if (!user) {
       return res.status(403).json({
         statusCode: 403,
@@ -181,34 +186,38 @@ exports.iniciarSesion = async (req, res) => {
       });
     }
 
-    // Login temporal contra PostgreSQL. La columna usuario.password actualmente guarda la clave local.
-    if (user.password !== password) {
-      const intento = await registrarIntentoFallido(user.id, req);
-      return res.status(intento.locked ? 423 : 401).json({
-        statusCode: intento.locked ? 423 : 401,
-        statusText: intento.locked
-          ? "Usuario bloqueado por alcanzar 3 intentos fallidos. Contacte al administrador."
-          : `Usuario o contraseña incorrectos. Intentos restantes: ${intento.intentosRestantes}.`,
-      });
-    }
-
-    /* Validación LDAP conservada para reactivarla cuando el túnel esté disponible.
     try {
       const ldapResult = await validarCredencialesLdap(username, password);
       if (!ldapResult.success) {
         const intento = await registrarIntentoFallido(user.id, req);
-        return res.status(intento.locked ? 423 : 401).json({ statusCode: intento.locked ? 423 : 401, statusText: intento.locked ? 'Usuario bloqueado por alcanzar 3 intentos fallidos. Contacte al administrador.' : `Usuario o contraseña incorrectos. Intentos restantes: ${intento.intentosRestantes}.` });
+        return res.status(intento.locked ? 423 : 401).json({
+          statusCode: intento.locked ? 423 : 401,
+          statusText: intento.locked
+            ? "Usuario bloqueado por alcanzar 3 intentos fallidos. Contacte al administrador."
+            : `Usuario o contraseña incorrectos. Intentos restantes: ${intento.intentosRestantes}.`,
+        });
       }
     } catch (error) {
-      if (error instanceof InvalidCredentialsError || error.name === 'InvalidCredentialsError') {
+      if (
+        error instanceof InvalidCredentialsError ||
+        error?.name === "InvalidCredentialsError"
+      ) {
         const intento = await registrarIntentoFallido(user.id, req);
-        return res.status(intento.locked ? 423 : 401).json({ statusCode: intento.locked ? 423 : 401, statusText: intento.locked ? 'Usuario bloqueado por alcanzar 3 intentos fallidos. Contacte al administrador.' : `Usuario o contraseña incorrectos. Intentos restantes: ${intento.intentosRestantes}.` });
+        return res.status(intento.locked ? 423 : 401).json({
+          statusCode: intento.locked ? 423 : 401,
+          statusText: intento.locked
+            ? "Usuario bloqueado por alcanzar 3 intentos fallidos. Contacte al administrador."
+            : `Usuario o contraseña incorrectos. Intentos restantes: ${intento.intentosRestantes}.`,
+        });
       }
       // Una caída de LDAP no es un fallo de clave y no debe acercar al usuario al bloqueo.
-      console.error('Error de autenticación LDAP:', error.message);
-      return res.status(503).json({ statusCode: 503, statusText: 'No fue posible validar las credenciales en este momento.' });
+      console.error("Error de autenticación LDAP:", error.message);
+      return res.status(503).json({
+        statusCode: 503,
+        statusText:
+          "No fue posible validar las credenciales en este momento.",
+      });
     }
-    */
 
     // La validación de clave correcta no basta: crearSesion impone una sesión activa por usuario.
     const sessionResult = await crearSesion(user.id, req);

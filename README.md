@@ -54,5 +54,35 @@ Endpoints disponibles:
    - formulario para crear una solicitud.
    - tabla que muestra todas las solicitudes guardadas.
 
-No se requiere autenticación ni lógica adicional; la API y el cliente hablan directamente.
+El inicio de sesión valida las credenciales en LDAP; PostgreSQL conserva los
+usuarios habilitados, permisos y sesiones de la aplicación.
+
+## Conexión LDAP y despliegue
+
+El backend se conecta a LDAP por LDAPS. Puede configurarse en el entorno donde se
+ejecuta Node:
+
+- `LDAP_URL` (por defecto `ldaps://10.122.51.62:636`)
+- `LDAP_USER_DOMAIN` (por defecto `pdvsa.com`, para construir el UPN)
+- `LDAP_BASE_DN` (por defecto `DC=PDVSA,DC=com`)
+- `LDAP_TLS_SERVERNAME` (nombre DNS que aparece en el certificado LDAPS; por
+  defecto, el host de `LDAP_URL`)
+
+Desde el propio servidor, ejecutar `cd server; npm run check:ldap` comprueba DNS,
+TCP y TLS/certificado sin enviar usuario ni contraseña. Un ping exitoso no
+confirma que el puerto 636 esté accesible. Después de que esta prueba pase, el
+inicio de sesión real puede probarse con una cuenta autorizada y habilitada en
+SOAL, mediante `POST /api/auth/login`.
+
+El endpoint LDAP usado en el ejemplo PHP del servidor es `10.122.51.62:636`;
+por eso el backend usa `ldaps://10.122.51.62:636` como destino predeterminado.
+La validación de certificados permanece habilitada. Si el certificado no
+contiene esa IP, configurar `LDAP_TLS_SERVERNAME` con el nombre DNS que figure
+en el certificado y asegurar que Node confíe en la CA corporativa.
+
+El frontend debe compilarse con `VITE_API_URL` apuntando a la URL de API que los
+navegadores de los usuarios puedan alcanzar. No usar `localhost` en un build
+publicado: en el navegador de cada usuario, `localhost` es su propia máquina.
+Si el servidor publica el frontend y la API bajo el mismo origen, se debe
+configurar la ruta pública correspondiente según el proxy del servidor.
 

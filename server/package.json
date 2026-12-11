@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node index",
     "dev": "nodemon index.js",
+    "check:ldap": "node scripts/check-ldap.js",
     "test": "npm test"
   },
   "keywords": [

@@ -147,7 +147,7 @@
           <label>Nivel de aprobación</label>
           <select class="form-control" v-model="editing.nivelAprobacion" required>
             <option value="">Seleccione nivel</option>
-            <option value="1">1 - Emergente</option>
+            <option value="1">1 - Emergencia</option>
             <option value="2">2 - Urgente</option>
             <option value="3">3 - Normal</option>
           </select>

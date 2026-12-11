@@ -1,20 +1,40 @@
 const { Client } = require('ldapts');
 
+const ldapUrl = new URL(
+  process.env.LDAP_URL || 'ldaps://10.122.51.62:636',
+);
+if (ldapUrl.protocol !== 'ldaps:') {
+  throw new Error('LDAP_URL debe usar LDAPS (ldaps://).');
+}
+
+const ldapUserDomain = process.env.LDAP_USER_DOMAIN || 'pdvsa.com';
+const dnBase = process.env.LDAP_BASE_DN || 'DC=PDVSA,DC=com';
+const ldapTlsServername =
+  process.env.LDAP_TLS_SERVERNAME || ldapUrl.hostname;
+
+const escaparFiltroLdap = (value) =>
+  value.replace(/[\0()*\\]/g, (character) => {
+    const escapes = {
+      '\0': '\\00',
+      '(': '\\28',
+      ')': '\\29',
+      '*': '\\2a',
+      '\\': '\\5c',
+    };
+    return escapes[character];
+  });
+
 const validarCredencialesLdap = async (username, password) => {
-  // 1. Limpiar el host de protocolos si vienen incluidos
-  const ldapHost = 'ldaps://pdvsa.com';
-  const ldapPort = 636;
-  const dnBase = 'DC=PDVSA,DC=com';
-  const userPrincipalName = `${username}@pdvsa.com`;
+  const userPrincipalName = `${username}@${ldapUserDomain}`;
 
   const client = new Client({
-    url: ldapHost,
+    url: ldapUrl.toString(),
     timeout: 10000,
     connectTimeout: 10000,
     strictDN: false,
     tlsOptions: {
-      rejectUnauthorized: false,
-      servername: 'pdvsa.com'
+      rejectUnauthorized: true,
+      servername: ldapTlsServername
     }
   });
 
@@ -23,10 +43,8 @@ const validarCredencialesLdap = async (username, password) => {
 
     const searchOptions = {
       scope: 'sub',
-      filter: `(sAMAccountName=${username})`,
-      paged: false,
-      derefAliases: 0,
-      referrals: false,
+      filter: `(sAMAccountName=${escaparFiltroLdap(username)})`,
+      derefAliases: 'never',
       attributes: ['cn', 'mail', 'sAMAccountName', 'displayName', 'memberOf'] // Traer campos específicos
     };
     

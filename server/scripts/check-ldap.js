@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const tls = require('tls');
 
 const ldapUrl = new URL(

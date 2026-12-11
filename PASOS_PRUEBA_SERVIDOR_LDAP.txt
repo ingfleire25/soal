@@ -1,0 +1,167 @@
+PASOS PARA ACTUALIZAR SOAL Y PROBAR LDAP EN DEBIAN 13
+=====================================================
+
+Este procedimiento actualiza el repositorio, verifica la conexion LDAPS desde
+el servidor Debian y prueba la API. No requiere copiar contrasenas a la
+terminal ni compartir el archivo .env.
+
+IMPORTANTE
+----------
+- El ejemplo PHP conecta a 10.122.51.62 por LDAPS, puerto 636. El backend usa
+  ahora ese mismo destino como valor predeterminado.
+- El chequeo check:ldap prueba TCP y TLS/certificado, pero no envia credenciales
+  y no demuestra por si solo que una cuenta pueda autenticarse.
+- La validacion del certificado TLS permanece activa. No configurar
+  rejectUnauthorized=false ni desactivar la validacion del certificado como
+  hace el ejemplo PHP.
+- La captura compartida muestra una contrasena legible. Si aun es valida,
+  cambiarla antes de volver a probar.
+- No pegar aqui contrasenas, tokens ni el contenido del .env.
+
+1. CONECTAR Y COMPROBAR LA RUTA DE RED
+--------------------------------------
+Conecta la laptop al cable de red corporativo y entra al servidor Debian 13
+(por SSH o consola). Cambiar la red de la laptop puede permitir el acceso SSH,
+pero no cambia por si solo la ruta de red del servidor.
+
+En la terminal del servidor:
+
+  hostnamectl
+  ip -br address
+  ip route
+  ip route get 10.122.51.62
+
+`ip route get` debe mostrar por que interfaz y direccion de origen intentara
+salir el servidor hacia LDAP. Si indica `unreachable` o una interfaz/ruta que no
+corresponde, pedir a Infraestructura que habilite la ruta/firewall desde el
+servidor Debian hacia 10.122.51.62:636. Un ping exitoso no confirma que TCP
+636 este permitido. No iniciar un tunel en la laptop esperando que el servidor
+lo use: la prueba LDAP debe ejecutarse desde el host Debian.
+
+2. ACTUALIZAR EL REPOSITORIO EN EL SERVIDOR
+-------------------------------------------
+Entra a la carpeta donde esta clonado SOAL. Ejecuta como el usuario propietario
+del repositorio, no con `sudo`, para no cambiar la propiedad de los archivos.
+No ejecutar reset ni borrar archivos. Si `git status --short` muestra cambios
+locales, detenerse y respaldarlos antes de continuar.
+
+  cd /RUTA/AL/REPOSITORIO
+  git status --short
+  git pull --ff-only origin main
+  git log -1 --oneline
+
+El ultimo commit debe ser el mas reciente de origin/main. El archivo
+`server/.env` local no se sube a GitHub y debe permanecer en el servidor.
+
+3. PROBAR TCP Y TLS A LDAP DESDE DEBIAN
+---------------------------------------
+Desde la carpeta server:
+
+  cd /RUTA/AL/REPOSITORIO/server
+  node --version
+  npm --version
+  npm run check:ldap
+
+El script carga el `.env` local si existe. Sin `LDAP_URL` configurado usa
+`ldaps://10.122.51.62:636`. Si el entorno requiere un nombre de certificado
+distinto del IP, configura `LDAP_TLS_SERVERNAME` en `server/.env` con el nombre
+DNS que aparezca en el certificado LDAPS.
+
+Interpretacion:
+- `TCP OK` y `TLS OK`: el servidor llega al puerto 636 y confia en el
+  certificado. Aun falta probar el bind de usuario.
+- `ETIMEDOUT`, `ECONNREFUSED` o no aparece `TCP OK`: revisar ruta, firewall,
+  tunel/VPN y acceso desde Debian a 10.122.51.62:636.
+- Error `CERT_*`, `certificate`, `hostname` o `altname`: pedir a Infraestructura
+  el nombre DNS incluido en el certificado y la CA corporativa. Configurar
+  `LDAP_TLS_SERVERNAME`. Si Node no confia en la CA, pedir el certificado CA
+  en formato PEM y configurar `NODE_EXTRA_CA_CERTS` antes de iniciar Node.
+  Para probar desde esta terminal:
+
+  export NODE_EXTRA_CA_CERTS="/RUTA/CA-CORPORATIVA.pem"
+  npm run check:ldap
+
+  Para el servicio permanente, configurar `NODE_EXTRA_CA_CERTS` en el gestor
+  del servicio y reiniciarlo. No basta con poner esa variable en `.env`, porque
+  Node lee `NODE_EXTRA_CA_CERTS` al arrancar. Nunca desactivar la verificacion
+  TLS.
+
+4. IDENTIFICAR LA URL PUBLICA DE LA API ANTES DEL BUILD
+-------------------------------------------------------
+El frontend publicado no debe usar `localhost:3001`: en el navegador de cada
+usuario, localhost es su propia computadora. `VITE_API_URL` queda incorporado
+al compilar, por lo que primero hay que encontrar que ruta publica el proxy
+hacia la API.
+
+Probar desde Debian estas rutas con un cuerpo vacio. No se envia usuario ni
+contrasena:
+
+  curl -i -X POST "https://webdes.occ.pdvsa.com/api/auth/login" \
+    -H "Content-Type: application/json" --data "{}"
+
+  curl -i -X POST "https://webdes.occ.pdvsa.com/soal/api/auth/login" \
+    -H "Content-Type: application/json" --data "{}"
+
+La ruta correcta deberia responder HTTP 400 con JSON indicando que faltan
+datos. Eso confirma que la peticion llego al controlador de login sin consumir
+intentos. Un 404/HTML indica que esa ruta no esta publicada; un 502/503 suele
+indicar que el proxy no llega al backend o que el backend esta detenido.
+
+Tambien se puede comprobar el backend local en el propio servidor:
+
+  curl -i -X POST "http://127.0.0.1:3001/api/auth/login" \
+    -H "Content-Type: application/json" --data "{}"
+
+Si la ruta local responde 400 pero ninguna URL HTTPS publica lo hace, la API
+funciona localmente y falta revisar la configuracion del proxy/firewall del
+servidor web. No asumir el puerto ni la ruta publica: confirmar con quien
+administra el proxy.
+
+5. COMPILAR EL FRONTEND CON LA URL QUE RESPONDIO HTTP 400
+--------------------------------------------------------
+Definir `VITE_API_URL` como la base que corresponde a la ruta confirmada:
+
+- Si funciono `/api/auth/login`:
+  `https://webdes.occ.pdvsa.com/`
+- Si funciono `/soal/api/auth/login`:
+  `https://webdes.occ.pdvsa.com/soal/`
+
+En Debian, desde cliente:
+
+  cd /RUTA/AL/REPOSITORIO/cliente
+  VITE_API_URL="URL_BASE_CONFIRMADA" npm run build
+
+El resultado se genera en `cliente/dist`. Publicar ese directorio usando el
+procedimiento que ya utiliza el servidor web para `/soal/`. No reemplazar ni
+eliminar directorios del servidor web sin confirmar primero su ruta.
+
+6. REINICIAR EL BACKEND SI SE ACTUALIZO SU CODIGO
+------------------------------------------------
+Usar el gestor de procesos que ya ejecuta la API (systemd, PM2 u otro). No
+iniciar una segunda instancia sobre el mismo puerto. Confirmar en los logs que
+el backend arranca correctamente y que PostgreSQL y Oracle siguen conectando.
+Si el nombre del servicio no se conoce, identificarlo con el administrador
+antes de reiniciar; no matar procesos por nombre.
+
+7. PROBAR EL LOGIN LDAP REAL
+----------------------------
+Abrir `https://webdes.occ.pdvsa.com/soal/iniciar-sesion` y probar una sola vez
+con una cuenta que exista y este activa en SOAL. No pegar la clave en scripts,
+comandos, logs ni este archivo. Evitar intentos repetidos: tres fallos pueden
+bloquear la cuenta.
+
+Por defecto, el login envia el indicador como `indicador@pdvsa.com`. En el PHP,
+revisar el formato de `$textUsuarioDominio` sin mostrar la contrasena. Si PHP
+usa otro formato (por ejemplo `DOMINIO\indicador`), corregir el bind antes de
+repetir intentos.
+
+Resultados habituales:
+- HTTP 200: credenciales LDAP aceptadas y cuenta SOAL habilitada.
+- HTTP 401: credenciales LDAP incorrectas. No repetir sin verificar el formato.
+- HTTP 403: el usuario no existe en SOAL o esta deshabilitado.
+- HTTP 409: el usuario ya tiene una sesion activa.
+- HTTP 423: cuenta bloqueada por intentos; pedir reactivacion al administrador.
+- HTTP 503: fallo de conexion LDAP/TLS; revisar logs del backend y el paso 3.
+
+Al informar resultados, compartir solamente codigo HTTP y errores tecnicos sin
+datos personales. Nunca compartir contrasenas, tokens ni el .env.

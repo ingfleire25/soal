@@ -9,7 +9,7 @@ if (!BACKEND_URL) {
     "VITE_API_URL debe configurarse al compilar el frontend para producción.",
   );
 }
-
+ 
 // Crear instancia base
 const api = axios.create({
   baseURL: BACKEND_URL,

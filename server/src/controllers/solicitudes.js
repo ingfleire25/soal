@@ -39,7 +39,35 @@ const normalizeDia = (value) => {
   return dia === "C" || dia === "F" ? dia : null;
 };
 
-const getApprovalLevel = (fechaInicio, fechaSolicitud = null) => {
+const getDiasSemanaValidationError = (fechaInicio, fechaFin, diasSemana) => {
+  const inicio = new Date(fechaInicio);
+  const fin = new Date(fechaFin);
+  if (
+    Number.isNaN(inicio.getTime()) ||
+    Number.isNaN(fin.getTime()) ||
+    fin < inicio
+  ) {
+    return null;
+  }
+
+  const diasPermitidos = Math.min(
+    7,
+    Math.max(1, Math.ceil((fin.getTime() - inicio.getTime()) / 86400000)),
+  );
+  const diasSeleccionados = diasSemana.filter((dia) => normalizeDia(dia)).length;
+
+  if (diasSeleccionados > diasPermitidos) {
+    return `La duración de la solicitud permite seleccionar hasta ${diasPermitidos} días de la semana.`;
+  }
+  return null;
+};
+
+const getApprovalLevel = (
+  fechaInicio,
+  fechaSolicitud = null,
+  tipoSolicitud = "",
+  subtipo = "",
+) => {
   const fechaInicioDate = new Date(fechaInicio);
   const fechaSolicitudDate = fechaSolicitud
     ? new Date(fechaSolicitud)
@@ -48,10 +76,29 @@ const getApprovalLevel = (fechaInicio, fechaSolicitud = null) => {
   const baseDate = Number.isNaN(fechaSolicitudDate.getTime())
     ? new Date()
     : fechaSolicitudDate;
+
+  const tipoNormalizado = String(tipoSolicitud)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  const subtipoNormalizado = String(subtipo)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+  if (
+    tipoNormalizado === "transporte de personal" &&
+    subtipoNormalizado === "recurrente"
+  ) {
+    return "1";
+  }
+
   const diffMs = fechaInicioDate.getTime() - baseDate.getTime();
   const diffHours = diffMs / (1000 * 60 * 60);
   if (diffHours <= 24) return "1";
-  if (diffHours <= 360) return "2";
+  if (diffHours <= 72) return "2";
   return "3";
 };
 
@@ -168,6 +215,24 @@ exports.postSolicitud = async (req, res) => {
     }
   }
 
+  if (tipoSolicitud === "Transporte de Personal") {
+    const errorDiasSemana = getDiasSemanaValidationError(fechaInicio, fechaFin, [
+      lunes,
+      martes,
+      miercoles,
+      jueves,
+      viernes,
+      sabado,
+      domingo,
+    ]);
+    if (errorDiasSemana) {
+      return res.status(400).json({
+        statusCode: 400,
+        statusText: errorDiasSemana,
+      });
+    }
+  }
+
   try {
     // Calculate sumatoriaPorcentaje if multiplesCcOi provided
     let sumatoriaPorcentaje = null;
@@ -184,7 +249,13 @@ exports.postSolicitud = async (req, res) => {
       }
     }
 
-    const nivelAprobacion = getApprovalLevel(fechaInicio, fecha);
+    const fechaCreacion = new Date();
+    const nivelAprobacion = getApprovalLevel(
+      fechaInicio,
+      fechaCreacion,
+      tipoSolicitud,
+      subtipo,
+    );
     const prefijoSolicitud =
       tipoSolicitud === "Transporte de Personal" && subtipo === "Recurrente"
         ? "TPR"
@@ -230,7 +301,7 @@ exports.postSolicitud = async (req, res) => {
       motivoRechazo: null,
       unidadMovilizar,
       descripcionUnidad,
-      fecha,
+      fecha: fechaCreacion,
       modserv,
     });
     res
@@ -315,9 +386,34 @@ exports.updateSolicitud = async (req, res) => {
         .json({ statusCode: 404, statusText: "Solicitud no encontrada" });
     }
 
+    const tipoSolicitudFinal = tipoSolicitud || solicitud.tipoSolicitud;
+    if (tipoSolicitudFinal === "Transporte de Personal") {
+      const errorDiasSemana = getDiasSemanaValidationError(
+        fechaInicio || solicitud.fechaInicio,
+        fechaFin || solicitud.fechaFin,
+        [
+          lunes !== undefined ? lunes : solicitud.lunes,
+          martes !== undefined ? martes : solicitud.martes,
+          miercoles !== undefined ? miercoles : solicitud.miercoles,
+          jueves !== undefined ? jueves : solicitud.jueves,
+          viernes !== undefined ? viernes : solicitud.viernes,
+          sabado !== undefined ? sabado : solicitud.sabado,
+          domingo !== undefined ? domingo : solicitud.domingo,
+        ],
+      );
+      if (errorDiasSemana) {
+        return res.status(400).json({
+          statusCode: 400,
+          statusText: errorDiasSemana,
+        });
+      }
+    }
+
     const nivelAprobacion = getApprovalLevel(
       fechaInicio,
-      solicitud.fecha || new Date(),
+      solicitud.fecha || solicitud.createdAt || new Date(),
+      tipoSolicitud || solicitud.tipoSolicitud,
+      subtipo || solicitud.subtipo,
     );
     await solicitud.update({
       descripcion,
@@ -426,10 +522,6 @@ exports.cambiarEstado = async (req, res) => {
           wonum:
             oracleResults.workorder?.wonum ||
             oracleResults.workorder?.dataValues?.wonum ||
-            oracleResults.osel?.wonum ||
-            oracleResults.osel?.dataValues?.wonum ||
-            oracleResults.wostatus?.wonum ||
-            oracleResults.wostatus?.dataValues?.wonum ||
             null,
           pmnum:
             oracleResults.pm?.pmnum ||
@@ -595,7 +687,13 @@ exports.postSuministroLacustre = async (req, res) => {
     }
 
     transaction = await conn.transaction();
-    const nivelAprobacion = getApprovalLevel(fechaInicio, fecha);
+    const fechaCreacion = new Date();
+    const nivelAprobacion = getApprovalLevel(
+      fechaInicio,
+      fechaCreacion,
+      "Suministro Lacustre",
+      subtipo,
+    );
     const id = await getNextSequentialId(C004T_SUMINISTRO_LACUSTRE, "SL");
     const nueva = await C004T_SUMINISTRO_LACUSTRE.create({
       id,
@@ -623,7 +721,7 @@ exports.postSuministroLacustre = async (req, res) => {
       gerencia,
       solicitante,
       cedulaSolicitante,
-      fecha,
+      fecha: fechaCreacion,
       tipoSolicitud: "Suministro Lacustre",
       subtipo,
       nivelAprobacion,

@@ -1,4 +1,4 @@
-const { Labor } = require('../../db');
+const { Labor, J001T_USUARIO } = require('../../db');
 const { Op } = require('sequelize');
 
 
@@ -22,36 +22,50 @@ const getActiveLabor = async (req, res) => {
 const getFilteredLabor = async (req, res) => {
     try {
         const { nivel, name } = req.query;
-        const where = {
-            la3: 'S',
-            pagepin: {
-                [Op.ne]: null
-            }
-        };
-
-        if (nivel && ['1', '2', '3'].includes(String(nivel))) {
-            where.la13 = {
-                [Op.gte]: Number(nivel),
-                [Op.lte]: 3
-            };
-        } else {
-            where.la13 = {
-                [Op.in]: [1, 2, 3]
-            };
+        const gerenciaSolicitante = String(req.authUser?.gerencia || '').trim();
+        if (!gerenciaSolicitante) {
+            return res.status(200).json([]);
         }
 
+        const nivelSolicitud = String(nivel || '').trim();
+        if (!['1', '2', '3'].includes(nivelSolicitud)) {
+            return res.status(400).json({
+                message: 'Nivel de aprobación inválido'
+            });
+        }
+
+        const nivelesPermitidos =
+            nivelSolicitud === '1' ? ['1', '2', '3'] :
+            nivelSolicitud === '2' ? ['2', '3'] :
+            ['3'];
+
+        const whereAprobadores = {
+            rol: 'Aprobador',
+            activo: true,
+            gerencia: { [Op.iLike]: gerenciaSolicitante },
+            nivelAprobacion: { [Op.in]: nivelesPermitidos }
+        };
+
         if (name && name.trim().length > 0) {
-            where[Op.or] = [
-                { name: { [Op.like]: `%${name.trim()}%` } },
-                { pagepin: { [Op.like]: `%${name.trim()}%` } }
+            whereAprobadores[Op.or] = [
+                { nombres: { [Op.iLike]: `%${name.trim()}%` } },
+                { apellidos: { [Op.iLike]: `%${name.trim()}%` } },
+                { username: { [Op.iLike]: `%${name.trim()}%` } }
             ];
         }
 
-        const results = await Labor.findAll({
-            attributes: ['name', 'pagepin', 'la13', 'laborcode'],
-            where,
-            order: [['name', 'ASC']]
+        const aprobadores = await J001T_USUARIO.findAll({
+            attributes: ['nombres', 'apellidos', 'username', 'cedula', 'nivelAprobacion'],
+            where: whereAprobadores,
+            order: [['apellidos', 'ASC'], ['nombres', 'ASC']]
         });
+
+        const results = aprobadores.map((aprobador) => ({
+            name: `${aprobador.apellidos}, ${aprobador.nombres}`.trim(),
+            pagepin: aprobador.username,
+            laborcode: aprobador.cedula,
+            la13: Number(aprobador.nivelAprobacion)
+        }));
 
         return res.status(200).json(results);
 

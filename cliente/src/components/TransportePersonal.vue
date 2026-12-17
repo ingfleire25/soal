@@ -226,12 +226,23 @@
             <div class="row gy-2">
               <div v-for="dia in diasConfig" :key="dia.model" class="col-md-1">
                 <label class="form-label">{{ dia.label }}</label>
-                <select class="form-select form-select-sm" v-model="form[dia.model]">
+                <select
+                  class="form-select form-select-sm"
+                  v-model="form[dia.model]"
+                  :disabled="!puedeSeleccionarDia(dia.model)"
+                >
                   <option value="">Sin selección</option>
                   <option value="C">Contratado</option>
                   <option value="F">Fijo</option>
                 </select>
               </div>
+            </div>
+            <div v-if="duracionDiasSolicitud" class="form-text">
+              Para esta duración puede seleccionar hasta
+              {{ diasSemanaPermitidos }} días de la semana.
+            </div>
+            <div v-if="diasSemanaError" class="invalid-feedback d-block">
+              {{ diasSemanaError }}
             </div>
           </div>
 
@@ -387,6 +398,7 @@ import CentroCostoAutocomplete from "@/components/CentroCostoAutocomplete.vue";
 import {
   getNivelAprobacion,
   toDatetimeLocal,
+  getDuracionDiasSolicitud,
   getFechaPasadaError,
   getFechaFinAntesInicioError,
 } from "@/utils/dateTime";
@@ -521,7 +533,12 @@ export default {
         .slice(0, 50);
     },
     nivelAprobacionInfo() {
-      return getNivelAprobacion(this.form.fechaInicio, this.form.fecha);
+      return getNivelAprobacion(
+        this.form.fechaInicio,
+        this.form.fecha,
+        this.form.tipoSolicitud,
+        this.form.subtipo,
+      );
     },
     fechaInicioError() {
       return getFechaPasadaError(
@@ -537,6 +554,29 @@ export default {
     },
     fechasValidas() {
       return !this.fechaInicioError && !this.fechaFinError;
+    },
+    duracionDiasSolicitud() {
+      return getDuracionDiasSolicitud(
+        this.form.fechaInicio,
+        this.form.fechaFin,
+      );
+    },
+    diasSemanaPermitidos() {
+      return Math.min(7, this.duracionDiasSolicitud || 7);
+    },
+    diasSemanaSeleccionados() {
+      return this.diasConfig.filter(({ model }) =>
+        ["C", "F"].includes(this.form[model]),
+      ).length;
+    },
+    diasSemanaError() {
+      if (
+        !this.duracionDiasSolicitud ||
+        this.diasSemanaSeleccionados <= this.diasSemanaPermitidos
+      ) {
+        return "";
+      }
+      return `La duración de la solicitud permite seleccionar hasta ${this.diasSemanaPermitidos} días de la semana.`;
     },
     nivelAprobacionTexto() {
       return this.nivelAprobacionInfo.texto;
@@ -654,8 +694,16 @@ export default {
       this.fechaValidacionActual = new Date();
       return this.fechasValidas;
     },
+    puedeSeleccionarDia(model) {
+      if (["C", "F"].includes(this.form[model])) return true;
+      return this.diasSemanaSeleccionados < this.diasSemanaPermitidos;
+    },
     async enviar() {
       if (!this.validarFechas()) return;
+      if (this.diasSemanaError) {
+        notifyError(this.diasSemanaError);
+        return;
+      }
       if (!this.form.codigoOrganizacion.trim()) {
         notifyError("Debe seleccionar una organización");
         return;

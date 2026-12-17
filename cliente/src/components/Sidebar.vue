@@ -198,6 +198,15 @@
           </div>
         </a>
       </li>
+      <li v-if="canManageAdmin" class="sidebar-item">
+        <a href="#" class="sidebar-link d-flex align-items-center justify-content-between px-3"
+           @click.prevent="navigateTo('auditoria')">
+          <div class="d-flex align-items-center">
+            <i class="material-icons">fact_check</i>
+            <span v-if="isExpanded" class="link-text ms-2">Auditoría</span>
+          </div>
+        </a>
+      </li>
       <!-- LI para ayuda -->
       <!-- <li class="sidebar-item">
         <a href="#" class="sidebar-link d-flex align-items-center justify-content-between px-3" 

@@ -7,6 +7,7 @@ const Tabla = () => import("@/views/Solicitudes.vue");
 const PlanDashboard = () => import("@/views/PlanDashboard.vue");
 const Administracion = () => import("@/views/Administracion.vue");
 const Sesiones = () => import("@/views/Sesiones.vue");
+const Auditoria = () => import("@/views/Auditoria.vue");
 const Historico = () => import("@/views/Historico.vue");
 const NoAutorizado = () => import("@/views/NoAutorizado.vue");
 const TransportePersonal = () => import("@/components/TransportePersonal.vue");
@@ -34,6 +35,12 @@ const routes = [
     path: "/administracion/sesiones",
     name: "sesiones",
     component: Sesiones,
+    meta: { roles: ["Administrador"] },
+  },
+  {
+    path: "/administracion/auditoria",
+    name: "auditoria",
+    component: Auditoria,
     meta: { roles: ["Administrador"] },
   },
   {

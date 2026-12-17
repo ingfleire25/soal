@@ -20,6 +20,7 @@ import {
 } from "@/utils/alertService";
 import {
   toDatetimeLocalFromISOString,
+  getDuracionDiasSolicitud,
   getNivelAprobacion,
   getFechaPasadaError,
   getFechaFinAntesInicioError,
@@ -125,7 +126,12 @@ const companiesFiltradas = computed(() => {
 });
 
 const nivelAprobacionInfo = computed(() =>
-  getNivelAprobacion(editForm.value.fechaInicio),
+  getNivelAprobacion(
+    editForm.value.fechaInicio,
+    editForm.value.fecha,
+    editForm.value.tipoSolicitud,
+    editForm.value.subtipo,
+  ),
 );
 const nivelAprobacionTexto = computed(
   () => nivelAprobacionInfo.value?.texto || "",
@@ -144,6 +150,37 @@ const fechaFinError = computed(
       editForm.value.fechaFin,
     ),
 );
+const duracionDiasEdicion = computed(() =>
+  getDuracionDiasSolicitud(
+    editForm.value.fechaInicio,
+    editForm.value.fechaFin,
+  ),
+);
+const diasSemanaPermitidosEdicion = computed(() =>
+  Math.min(7, duracionDiasEdicion.value || 7),
+);
+const diasSemanaSeleccionadosEdicion = computed(
+  () =>
+    [
+      "lunes",
+      "martes",
+      "miercoles",
+      "jueves",
+      "viernes",
+      "sabado",
+      "domingo",
+    ].filter((dia) => ["C", "F"].includes(editForm.value[dia])).length,
+);
+const diasSemanaErrorEdicion = computed(() => {
+  if (
+    editForm.value.tipoSolicitud !== "Transporte de Personal" ||
+    !duracionDiasEdicion.value ||
+    diasSemanaSeleccionadosEdicion.value <= diasSemanaPermitidosEdicion.value
+  ) {
+    return "";
+  }
+  return `La duración de la solicitud permite seleccionar hasta ${diasSemanaPermitidosEdicion.value} días de la semana.`;
+});
 const fechaEntregaMaterialError = (fecha) =>
   getFechaPasadaError(fecha, fechaValidacionActual.value);
 const fechasEditablesValidas = computed(
@@ -578,9 +615,20 @@ const actualizarDia = (campo, valor) => {
   editForm.value[campo] = letra;
 };
 
+const puedeSeleccionarDiaEdicion = (dia) => {
+  if (["C", "F"].includes(editForm.value[dia])) return true;
+  return (
+    diasSemanaSeleccionadosEdicion.value < diasSemanaPermitidosEdicion.value
+  );
+};
+
 const guardarEdicion = async () => {
   fechaValidacionActual.value = new Date();
   if (!fechasEditablesValidas.value) return;
+  if (diasSemanaErrorEdicion.value) {
+    notifyError(diasSemanaErrorEdicion.value);
+    return;
+  }
 
   try {
     const payload = {
@@ -1178,12 +1226,26 @@ const seleccionarFechaHora = (event) => {
                       <label class="form-label text-capitalize">{{
                         dia
                       }}</label>
-                      <select class="form-select" v-model="editForm[dia]">
+                      <select
+                        class="form-select"
+                        v-model="editForm[dia]"
+                        :disabled="!puedeSeleccionarDiaEdicion(dia)"
+                      >
                         <option value="">---</option>
                         <option value="C">C</option>
                         <option value="F">F</option>
                       </select>
                     </div>
+                  </div>
+                  <div v-if="duracionDiasEdicion" class="form-text">
+                    Para esta duración puede seleccionar hasta
+                    {{ diasSemanaPermitidosEdicion }} días de la semana.
+                  </div>
+                  <div
+                    v-if="diasSemanaErrorEdicion"
+                    class="invalid-feedback d-block"
+                  >
+                    {{ diasSemanaErrorEdicion }}
                   </div>
                 </div>
                 <div class="col-md-6">

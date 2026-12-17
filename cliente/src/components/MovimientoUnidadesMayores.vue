@@ -505,7 +505,12 @@ export default {
         .slice(0, 50);
     },
     nivelAprobacionInfo() {
-      return getNivelAprobacion(this.form.fechaInicio, this.form.fecha);
+      return getNivelAprobacion(
+        this.form.fechaInicio,
+        this.form.fecha,
+        this.form.tipoSolicitud,
+        this.form.subtipo,
+      );
     },
     fechaInicioError() {
       return getFechaPasadaError(

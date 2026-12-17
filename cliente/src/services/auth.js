@@ -18,3 +18,8 @@ export async function consultarSesiones(filtros = {}) {
   const res = await api.get("/api/auth/sesiones", { params });
   return res.data;
 }
+
+export async function consultarAuditoria(filtros = {}) {
+  const res = await api.get("/api/auth/auditoria", { params: filtros });
+  return res.data;
+}

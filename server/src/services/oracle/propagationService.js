@@ -59,13 +59,14 @@ const propagateSolicitudToOracle = async (solicitud) => {
 
   const esTransporteRecurrente = isRecurringTransport(context);
 
-  // TP (ocasional y recurrente) crea PM; MUM y SL no.
-  const creaPm = tipoSolicitud === 'Transporte de Personal';
+  // Solo TP recurrente genera un PM; MUM, SL y TP ocasional no.
+  const creaPm =
+    tipoSolicitud === 'Transporte de Personal' && esTransporteRecurrente;
 
   const transaction = await connOracle.transaction();
 
   try {
-    // MUM y SL no generan PM ni consumen un número de AUTOKEY.PM.
+    // TP ocasional, MUM y SL no generan PM ni consumen AUTOKEY.PM.
     const pmnum = creaPm
       ? await getNextSequenceFromAutoKey('PM', transaction)
       : null;
@@ -78,7 +79,7 @@ const propagateSolicitudToOracle = async (solicitud) => {
 
     const results = {};
     
-    // 3. Crear PM para Transporte Personal, ocasional o recurrente.
+    // 3. Crear PM solo para Transporte Personal recurrente.
     if (creaPm && pmPayload) {
       const pmData = { ...pmPayload, pmnum };
       results.pm = await createPmRecord({

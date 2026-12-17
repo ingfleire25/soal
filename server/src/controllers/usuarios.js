@@ -1,4 +1,4 @@
-const { J001T_USUARIO } = require('../db');
+const { J001T_USUARIO, Labor } = require('../db');
 const { completarCorreo } = require('../utils/correo');
 const { guardarAprobadorEnLabor } = require('../services/oracle/laborApproverService');
 
@@ -50,6 +50,10 @@ exports.create = async (req, res) => {
 
     if (rol === 'Aprobador' && !nivelAprobacion) {
       return res.status(400).json({ statusCode: 400, statusText: 'Los aprobadores deben tener un nivel de aprobación asignado' });
+    }
+
+    if (['Solicitante', 'Aprobador'].includes(rol) && !String(gerencia || '').trim()) {
+      return res.status(400).json({ statusCode: 400, statusText: 'La gerencia es obligatoria para solicitantes y aprobadores' });
     }
 
     const existing = await J001T_USUARIO.findOne({ where: { username } });
@@ -115,25 +119,61 @@ exports.update = async (req, res) => {
       if (clash) return res.status(409).json({ statusCode: 409, statusText: 'Username en uso' });
     }
 
-    if (rol === 'Aprobador' && !nivelAprobacion) {
+    const rolFinal = rol || user.rol;
+    const gerenciaFinal = gerencia !== undefined ? gerencia : user.gerencia;
+    const nivelAprobacionFinal =
+      nivelAprobacion !== undefined ? nivelAprobacion : user.nivelAprobacion;
+
+    if (rolFinal === 'Aprobador' && !nivelAprobacionFinal) {
       return res.status(400).json({ statusCode: 400, statusText: 'Los aprobadores deben tener un nivel de aprobación asignado' });
     }
 
+    if (['Solicitante', 'Aprobador'].includes(rolFinal) && !String(gerenciaFinal || '').trim()) {
+      return res.status(400).json({ statusCode: 400, statusText: 'La gerencia es obligatoria para solicitantes y aprobadores' });
+    }
+
+    const rolAnterior = user.rol;
+    const cedulaAnterior = user.cedula;
+
     await user.update({
-      username,
-      password,
-      nombres,
-      apellidos,
-      cedula,
-      telefono,
-      correo: correo ? completarCorreo(correo) : undefined,
-      gerencia,
-      departamento,
-      rol,
+      username: username !== undefined ? username : user.username,
+      password: password !== undefined ? password : user.password,
+      nombres: nombres !== undefined ? nombres : user.nombres,
+      apellidos: apellidos !== undefined ? apellidos : user.apellidos,
+      cedula: cedula !== undefined ? cedula : user.cedula,
+      telefono: telefono !== undefined ? telefono : user.telefono,
+      correo: correo ? completarCorreo(correo) : user.correo,
+      gerencia: gerenciaFinal,
+      departamento: departamento !== undefined ? departamento : user.departamento,
+      rol: rolFinal,
       activo,
       intentosFallidos: activo === true ? 0 : undefined,
-      nivelAprobacion: rol === 'Aprobador' ? nivelAprobacion : null
+      nivelAprobacion: rolFinal === 'Aprobador' ? nivelAprobacionFinal : null
     });
+
+    if (rolFinal === 'Aprobador') {
+      try {
+        await guardarAprobadorEnLabor(user);
+        if (String(user.cedula) !== String(cedulaAnterior)) {
+          const laborAnterior = await Labor.findByPk(cedulaAnterior);
+          if (laborAnterior) await laborAnterior.update({ la3: 'N' });
+        }
+      } catch (error) {
+        console.error('Error actualizando aprobador en Oracle', error);
+        return res.status(500).json({
+          statusCode: 500,
+          statusText: 'El usuario fue actualizado, pero no pudo sincronizarse con Oracle',
+          error: error.message
+        });
+      }
+    } else if (rolAnterior === 'Aprobador') {
+      try {
+        const laborAnterior = await Labor.findByPk(cedulaAnterior);
+        if (laborAnterior) await laborAnterior.update({ la3: 'N' });
+      } catch (error) {
+        console.error('Error desactivando aprobador en Oracle', error);
+      }
+    }
     res.status(200).json({ statusCode: 200, statusText: 'Usuario actualizado', result: user });
   } catch (error) {
     console.error('Error actualizar usuario', error);

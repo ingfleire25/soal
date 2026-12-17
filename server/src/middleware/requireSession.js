@@ -13,7 +13,7 @@ function generarHuellaToken(token) {
 
 // Solo se auditan método y ruta; nunca se guardan contraseñas ni cuerpos de petición.
 async function registrarEvento({ userId, sessionId, type, req, transaction }) {
-  await C006T_USUARIO_SESION_EVENTO.create(
+  return C006T_USUARIO_SESION_EVENTO.create(
     {
       usuarioId: userId,
       sesionId: sessionId,
@@ -26,6 +26,40 @@ async function registrarEvento({ userId, sessionId, type, req, transaction }) {
     },
     transaction ? { transaction } : undefined,
   );
+}
+
+function getActionEventType(req) {
+  const route = req.originalUrl.split("?")[0];
+  const method = req.method;
+
+  if (method === "POST" && route === "/api/solicitudes") {
+    return "SOLICITUD_CREATED";
+  }
+  if (method === "POST" && route === "/api/solicitudes/suministro-lacustre") {
+    return "SOLICITUD_CREATED";
+  }
+  if (method === "PUT" && /^\/api\/solicitudes\/[^/]+\/?$/.test(route)) {
+    return "SOLICITUD_UPDATED";
+  }
+  if (
+    method === "PATCH" &&
+    /^\/api\/solicitudes\/[^/]+\/estado\/?$/.test(route)
+  ) {
+    if (req.body?.estado === "aprobada") return "SOLICITUD_APPROVED";
+    if (req.body?.estado === "rechazada") return "SOLICITUD_REJECTED";
+    return "SOLICITUD_STATE_CHANGED";
+  }
+  if (method === "POST" && route === "/api/usuarios") {
+    return "USER_CREATED";
+  }
+  if (method === "PUT" && /^\/api\/usuarios\/[^/]+\/?$/.test(route)) {
+    return req.body?.password ? "PASSWORD_CHANGED" : "USER_UPDATED";
+  }
+  if (method === "POST" && route === "/api/evaluaciones") {
+    return "EVALUATION_CREATED";
+  }
+
+  return null;
 }
 
 async function finalizarSesion(session, req, reason) {
@@ -104,12 +138,23 @@ async function exigirSesion(req, res, next) {
     await session.update({ lastActivityAt: now, expiresAt });
     req.authUser = user;
     req.authSession = session;
-    await registrarEvento({
+    const actionType = getActionEventType(req);
+    const event = await registrarEvento({
       userId: user.id,
       sessionId: session.id,
-      type: "REQUEST",
+      type: actionType || "REQUEST",
       req,
     });
+    if (actionType) {
+      res.once("finish", () => {
+        if (res.statusCode < 400) return;
+        event
+          .update({ tipo: `${actionType}_FAILED` })
+          .catch((error) =>
+            console.error("No se pudo actualizar el resultado de auditoría:", error),
+          );
+      });
+    }
     return next();
   } catch (error) {
     console.error("Error al validar la sesión:", error);

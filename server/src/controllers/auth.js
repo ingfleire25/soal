@@ -410,3 +410,171 @@ exports.obtenerSesiones = async (req, res) => {
     });
   }
 };
+
+exports.obtenerAuditoria = async (req, res) => {
+  if (req.authUser?.rol !== "Administrador") {
+    return res.status(403).json({
+      statusCode: 403,
+      statusText: "Acceso reservado para administradores.",
+    });
+  }
+
+  const pagina = Math.max(1, Number.parseInt(req.query.pagina, 10) || 1);
+  const limite = 50;
+  const desplazamiento = (pagina - 1) * limite;
+  const filtros = [];
+  const replacements = {};
+  const accion = String(req.query.accion || "");
+  filtros.push(`NOT (
+    e."tipo" = 'REQUEST' AND
+    (e."ruta" LIKE '/api/auth/activity%' OR e."ruta" LIKE '/api/auth/auditoria%')
+  )`);
+
+  if (!["", "solicitudes", "usuarios", "sesiones", "otras"].includes(accion)) {
+    return res.status(400).json({
+      statusCode: 400,
+      statusText: "El filtro de acción no es válido.",
+    });
+  }
+
+  if (req.query.q) {
+    filtros.push(`(
+      u."username" ILIKE :busqueda OR
+      u."nombres" ILIKE :busqueda OR
+      u."apellidos" ILIKE :busqueda OR
+      e."ip_address" ILIKE :busqueda OR
+      e."ruta" ILIKE :busqueda OR
+      e."metodo" ILIKE :busqueda OR
+      e."tipo" ILIKE :busqueda OR
+      s."user_agent" ILIKE :busqueda
+    )`);
+    replacements.busqueda = `%${String(req.query.q).trim()}%`;
+  }
+
+  const filtrosPorAccion = {
+    solicitudes: `(e."tipo" LIKE 'SOLICITUD_%' OR e."ruta" LIKE '/api/solicitudes%')`,
+    usuarios: `(e."tipo" LIKE 'USER_%' OR e."tipo" LIKE 'PASSWORD_%' OR e."ruta" LIKE '/api/usuarios%')`,
+    sesiones: `(e."tipo" IN ('LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'DUPLICATE_LOGIN', 'SESSION_EXPIRED', 'ACCOUNT_LOCKED') OR e."ruta" LIKE '/api/auth/%')`,
+    otras: `(
+      e."tipo" NOT LIKE 'SOLICITUD_%' AND
+      e."tipo" NOT LIKE 'USER_%' AND
+      e."tipo" NOT LIKE 'PASSWORD_%' AND
+      e."tipo" NOT IN ('LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'DUPLICATE_LOGIN', 'SESSION_EXPIRED', 'ACCOUNT_LOCKED') AND
+      e."ruta" NOT LIKE '/api/solicitudes%' AND
+      e."ruta" NOT LIKE '/api/usuarios%' AND
+      e."ruta" NOT LIKE '/api/auth/%'
+    )`,
+  };
+  if (accion) filtros.push(filtrosPorAccion[accion]);
+
+  for (const campo of ["desde", "hasta"]) {
+    const valor = req.query[campo];
+    if (!valor) continue;
+    const fechaValida =
+      /^\d{4}-\d{2}-\d{2}$/.test(valor) &&
+      !Number.isNaN(Date.parse(`${valor}T00:00:00Z`));
+    if (!fechaValida) {
+      return res.status(400).json({
+        statusCode: 400,
+        statusText: `El filtro ${campo} no es una fecha válida.`,
+      });
+    }
+    replacements[campo] = valor;
+    filtros.push(
+      campo === "desde"
+        ? 'e."ocurrido_en" >= CAST(:desde AS DATE)'
+        : 'e."ocurrido_en" < CAST(:hasta AS DATE) + INTERVAL \'1 day\'',
+    );
+  }
+
+  const where = filtros.length ? `WHERE ${filtros.join(" AND ")}` : "";
+  const accionSql = `CASE
+    WHEN e."tipo" = 'LOGIN' THEN 'Inicio de sesión'
+    WHEN e."tipo" = 'LOGOUT' THEN 'Cierre de sesión'
+    WHEN e."tipo" = 'LOGIN_FAILED' THEN 'Intento de inicio de sesión fallido'
+    WHEN e."tipo" = 'DUPLICATE_LOGIN' THEN 'Intento de sesión duplicada'
+    WHEN e."tipo" = 'SESSION_EXPIRED' THEN 'Sesión vencida'
+    WHEN e."tipo" = 'ACCOUNT_LOCKED' THEN 'Cuenta bloqueada'
+    WHEN e."tipo" = 'SOLICITUD_CREATED' THEN 'Creó solicitud'
+    WHEN e."tipo" = 'SOLICITUD_CREATED_FAILED' THEN 'Falló al crear solicitud'
+    WHEN e."tipo" = 'SOLICITUD_UPDATED' THEN 'Editó solicitud'
+    WHEN e."tipo" = 'SOLICITUD_UPDATED_FAILED' THEN 'Falló al editar solicitud'
+    WHEN e."tipo" = 'SOLICITUD_APPROVED' THEN 'Aprobó solicitud'
+    WHEN e."tipo" = 'SOLICITUD_APPROVED_FAILED' THEN 'Falló al aprobar solicitud'
+    WHEN e."tipo" = 'SOLICITUD_REJECTED' THEN 'Rechazó solicitud'
+    WHEN e."tipo" = 'SOLICITUD_REJECTED_FAILED' THEN 'Falló al rechazar solicitud'
+    WHEN e."tipo" = 'SOLICITUD_STATE_CHANGED' THEN 'Cambió estado de solicitud'
+    WHEN e."tipo" = 'SOLICITUD_STATE_CHANGED_FAILED' THEN 'Falló al cambiar estado de solicitud'
+    WHEN e."tipo" = 'USER_CREATED' THEN 'Creó usuario'
+    WHEN e."tipo" = 'USER_CREATED_FAILED' THEN 'Falló al crear usuario'
+    WHEN e."tipo" = 'USER_UPDATED' THEN 'Editó usuario'
+    WHEN e."tipo" = 'USER_UPDATED_FAILED' THEN 'Falló al editar usuario'
+    WHEN e."tipo" = 'PASSWORD_CHANGED' THEN 'Cambió contraseña'
+    WHEN e."tipo" = 'PASSWORD_CHANGED_FAILED' THEN 'Falló al cambiar contraseña'
+    WHEN e."tipo" = 'EVALUATION_CREATED' THEN 'Creó evaluación'
+    WHEN e."tipo" = 'EVALUATION_CREATED_FAILED' THEN 'Falló al crear evaluación'
+    WHEN e."tipo" = 'REQUEST' AND e."metodo" = 'POST' THEN 'Creó registro'
+    WHEN e."tipo" = 'REQUEST' AND e."metodo" = 'PUT' THEN 'Actualizó registro'
+    WHEN e."tipo" = 'REQUEST' AND e."metodo" = 'PATCH' THEN 'Modificó registro'
+    WHEN e."tipo" = 'REQUEST' AND e."metodo" = 'DELETE' THEN 'Eliminó registro'
+    WHEN e."tipo" = 'REQUEST' AND e."metodo" = 'GET' THEN 'Consultó información'
+    ELSE e."tipo"
+  END`;
+
+  try {
+    const eventos = await conn.query(
+      `
+      SELECT
+        e."id",
+        u."username" AS "indicador",
+        concat_ws(' ', nullif(trim(u."nombres"), ''), nullif(trim(u."apellidos"), '')) AS "nombreUsuario",
+        e."ocurrido_en" AS "fecha",
+        ${accionSql} AS "accion",
+        e."metodo" AS "metodo",
+        e."ruta" AS "ruta",
+        COALESCE(e."ip_address", s."ip_address") AS "ipAddress",
+        s."started_at" AS "fechaConexion",
+        s."ended_at" AS "fechaDesconexion",
+        s."user_agent" AS "userAgent"
+      FROM "soal"."C006T_USUARIO_SESION_EVENTO" e
+      LEFT JOIN "soal"."J001T_USUARIO" u ON u."id" = e."usuario_id"
+      LEFT JOIN "soal"."C005T_USUARIO_SESION" s ON s."id" = e."sesion_id"
+      ${where}
+      ORDER BY e."ocurrido_en" DESC, e."id" DESC
+      LIMIT :limite OFFSET :desplazamiento
+    `,
+      {
+        replacements: { ...replacements, limite, desplazamiento },
+        type: QueryTypes.SELECT,
+      },
+    );
+    const [conteo] = await conn.query(
+      `
+      SELECT COUNT(*)::INTEGER AS total
+      FROM "soal"."C006T_USUARIO_SESION_EVENTO" e
+      LEFT JOIN "soal"."J001T_USUARIO" u ON u."id" = e."usuario_id"
+      LEFT JOIN "soal"."C005T_USUARIO_SESION" s ON s."id" = e."sesion_id"
+      ${where}
+    `,
+      { replacements, type: QueryTypes.SELECT },
+    );
+    const total = Number(conteo?.total || 0);
+
+    return res.status(200).json({
+      statusCode: 200,
+      statusText: "OK",
+      result: {
+        eventos,
+        total,
+        pagina,
+        totalPaginas: Math.ceil(total / limite),
+      },
+    });
+  } catch (error) {
+    console.error("Error al consultar auditoría:", error);
+    return res.status(500).json({
+      statusCode: 500,
+      statusText: "No fue posible consultar la auditoría.",
+    });
+  }
+};

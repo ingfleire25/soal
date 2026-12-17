@@ -95,6 +95,7 @@
               class="form-control"
               placeholder="Buscar gerencia..."
               autocomplete="off"
+              :required="editing.rol !== 'Administrador'"
               @input="mostrarDropdownGerencia = true"
               @focus="mostrarDropdownGerencia = true"
               @blur="mostrarDropdownGerencia = false"
@@ -540,6 +541,11 @@ async function saveUser() {
 
     if (!payload.username || !payload.nombres || !payload.apellidos || !payload.cedula || !payload.rol) {
       error.value = 'Complete campos obligatorios'
+      return
+    }
+
+    if (['Solicitante', 'Aprobador'].includes(payload.rol) && !(payload.gerencia || '').trim()) {
+      error.value = 'La gerencia es obligatoria para solicitantes y aprobadores'
       return
     }
 

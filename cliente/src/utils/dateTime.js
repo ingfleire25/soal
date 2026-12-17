@@ -54,7 +54,26 @@ export const getFechaFinAntesInicioError = (fechaInicio, fechaFin) => {
   return 'La fecha de fin no puede ser anterior a la fecha de inicio.';
 };
 
-export const getNivelAprobacion = (fechaInicioLocal, fechaSolicitudLocal = null) => {
+export const getDuracionDiasSolicitud = (fechaInicio, fechaFin) => {
+  if (!fechaInicio || !fechaFin) return 0;
+  const inicio = new Date(fechaInicio);
+  const fin = new Date(fechaFin);
+  if (
+    Number.isNaN(inicio.getTime()) ||
+    Number.isNaN(fin.getTime()) ||
+    fin < inicio
+  ) {
+    return 0;
+  }
+  return Math.max(1, Math.ceil((fin.getTime() - inicio.getTime()) / 86400000));
+};
+
+export const getNivelAprobacion = (
+  fechaInicioLocal,
+  fechaSolicitudLocal = null,
+  tipoSolicitudLocal = '',
+  subtipoLocal = '',
+) => {
   if (!fechaInicioLocal) return { codigo: '', texto: '' };
   const fechaInicio = new Date(fechaInicioLocal);
   if (Number.isNaN(fechaInicio.getTime())) return { codigo: '', texto: '' };
@@ -62,9 +81,25 @@ export const getNivelAprobacion = (fechaInicioLocal, fechaSolicitudLocal = null)
   const baseDate = Number.isNaN(fechaSolicitud.getTime()) ? new Date() : fechaSolicitud;
   const diffMs = fechaInicio.getTime() - baseDate.getTime();
   const diffHours = diffMs / (1000 * 60 * 60);
+
+  const tipo = String(tipoSolicitudLocal)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  const subtipo = String(subtipoLocal)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
+  if (tipo === 'transporte de personal' && subtipo === 'recurrente') {
+    return { codigo: '1', texto: '1 - EMERGENCIA' };
+  }
+
   let codigo = '3';
   if (diffHours <= 24) codigo = '1';
-  else if (diffHours <= 360) codigo = '2';
+  else if (diffHours <= 72) codigo = '2';
   const nombres = {
     '1': 'EMERGENCIA',
     '2': 'Urgente',

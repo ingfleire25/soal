@@ -139,12 +139,14 @@ async function exigirSesion(req, res, next) {
     req.authUser = user;
     req.authSession = session;
     const actionType = getActionEventType(req);
-    const event = await registrarEvento({
-      userId: user.id,
-      sessionId: session.id,
-      type: actionType || "REQUEST",
-      req,
-    });
+    const event = actionType
+      ? await registrarEvento({
+          userId: user.id,
+          sessionId: session.id,
+          type: actionType,
+          req,
+        })
+      : null;
     if (actionType) {
       res.once("finish", () => {
         if (res.statusCode < 400) return;

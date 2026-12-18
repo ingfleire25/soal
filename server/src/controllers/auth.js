@@ -425,10 +425,10 @@ exports.obtenerAuditoria = async (req, res) => {
   const filtros = [];
   const replacements = {};
   const accion = String(req.query.accion || "");
-  filtros.push(`NOT (
-    e."tipo" = 'REQUEST' AND
-    (e."ruta" LIKE '/api/auth/activity%' OR e."ruta" LIKE '/api/auth/auditoria%')
-  )`);
+  // Oculta también los registros históricos generados por consultas automáticas o eventos del sistema.
+  filtros.push(
+    `e."tipo" NOT IN ('REQUEST', 'LOGIN_FAILED', 'DUPLICATE_LOGIN', 'SESSION_EXPIRED', 'ACCOUNT_LOCKED')`,
+  );
 
   if (!["", "solicitudes", "usuarios", "sesiones", "otras"].includes(accion)) {
     return res.status(400).json({
@@ -454,7 +454,7 @@ exports.obtenerAuditoria = async (req, res) => {
   const filtrosPorAccion = {
     solicitudes: `(e."tipo" LIKE 'SOLICITUD_%' OR e."ruta" LIKE '/api/solicitudes%')`,
     usuarios: `(e."tipo" LIKE 'USER_%' OR e."tipo" LIKE 'PASSWORD_%' OR e."ruta" LIKE '/api/usuarios%')`,
-    sesiones: `(e."tipo" IN ('LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'DUPLICATE_LOGIN', 'SESSION_EXPIRED', 'ACCOUNT_LOCKED') OR e."ruta" LIKE '/api/auth/%')`,
+    sesiones: `e."tipo" IN ('LOGIN', 'LOGOUT')`,
     otras: `(
       e."tipo" NOT LIKE 'SOLICITUD_%' AND
       e."tipo" NOT LIKE 'USER_%' AND

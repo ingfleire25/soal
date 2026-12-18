@@ -35,9 +35,9 @@ const getFilteredLabor = async (req, res) => {
         }
 
         const nivelesPermitidos =
-            nivelSolicitud === '1' ? ['1', '2', '3'] :
-            nivelSolicitud === '2' ? ['2', '3'] :
-            ['3'];
+            nivelSolicitud === '1' ? ['1'] :
+            nivelSolicitud === '2' ? ['1', '2'] :
+            ['1', '2', '3'];
 
         const whereAprobadores = {
             rol: 'Aprobador',
@@ -57,7 +57,7 @@ const getFilteredLabor = async (req, res) => {
         const aprobadores = await J001T_USUARIO.findAll({
             attributes: ['nombres', 'apellidos', 'username', 'cedula', 'nivelAprobacion'],
             where: whereAprobadores,
-            order: [['apellidos', 'ASC'], ['nombres', 'ASC']]
+            order: [['nivelAprobacion', 'ASC'], ['apellidos', 'ASC'], ['nombres', 'ASC']]
         });
 
         const results = aprobadores.map((aprobador) => ({
